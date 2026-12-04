@@ -1,5 +1,7 @@
 # Nourishare
 
+**Live demo: [https://nourishare.cameroncode.workers.dev/](https://nourishare.cameroncode.workers.dev/)**
+
 Restaurants post leftover food with one photo. AI turns it into a safe, labeled listing, a nearby shelter claims it live, and the kitchen earns points for doing it well.
 
 Nourishare helps two groups:
@@ -101,7 +103,7 @@ These commands run in PowerShell on Windows, and work the same on macOS and Linu
    npm run remote:setup
    ```
 
-   Open the `workers.dev` URL that `npm run deploy` printed.
+   Open the `workers.dev` URL that `npm run deploy` printed. The live demo is at [https://nourishare.cameroncode.workers.dev/](https://nourishare.cameroncode.workers.dev/).
 
 Other scripts:
 
@@ -115,6 +117,8 @@ The sample month for Marlow's Kitchen is the 30 nights before the day it is load
 
 ## Demo script
 
+Run it at [https://nourishare.cameroncode.workers.dev/](https://nourishare.cameroncode.workers.dev/).
+
 1. Open Marlow's Kitchen in one browser window and Hope House in a private window, side by side.
 2. Drag a food photo into the donor chat. Within about 5 seconds a draft listing appears.
 3. Tap "Post it". The donation appears on Hope House's screen within a second, marked "Just posted".
@@ -122,7 +126,7 @@ The sample month for Marlow's Kitchen is the 30 nights before the day it is load
 5. Open the label page, switch to Español (translated by Workers AI), and confirm pickup.
 6. The donor's points, mission progress and impact numbers update.
 
-Everything works on the deployed public workers.dev URL with MOCK_AI turned off, and nothing loads from outside Cloudflare.
+Everything works on the deployed public workers.dev URL ([https://nourishare.cameroncode.workers.dev/](https://nourishare.cameroncode.workers.dev/)) with MOCK_AI turned off, and nothing loads from outside Cloudflare.
 
 ## How it works
 
