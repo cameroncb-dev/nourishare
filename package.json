@@ -37,8 +37,9 @@
     "preview": "npm run build && vite preview",
     "db:migrate": "wrangler d1 migrations apply nourishare --local",
     "db:seed": "wrangler d1 execute nourishare --local --file=./src/worker/seed.sql",
-    "db:reset": "wrangler d1 execute nourishare --local --file=./src/worker/reset.sql && wrangler d1 execute nourishare --local --file=./src/worker/seed.sql",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+		"db:tonight": "wrangler d1 execute nourishare --local --file=./src/worker/tonight.sql",
+		"db:reset": "wrangler d1 execute nourishare --local --file=./src/worker/reset.sql && wrangler d1 execute nourishare --local --file=./src/worker/seed.sql && npm run db:tonight",
+		"db:setup": "npm run db:migrate && npm run db:seed && npm run db:tonight"
   },
   "type": "module"
 }

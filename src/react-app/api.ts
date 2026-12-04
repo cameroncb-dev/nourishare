@@ -74,3 +74,73 @@ export async function resetDemo(): Promise<void> {
 	const response = await fetch("/api/demo/reset", { method: "POST", credentials: "include" });
 	await readJson(response);
 }
+
+export type Listing = {
+	id: string;
+	dish: string;
+	servings: number;
+	allergens: string[];
+	allergens_confirmed: boolean;
+	hot: boolean;
+	pick_up_by: string;
+	status: "open" | "claimed" | "picked_up";
+	pickup_at: string | null;
+	created_at: string;
+	donor: Pick<Organization, "id" | "name" | "type" | "address" | "lat" | "lng" | "pickup_spot">;
+	claimer: Pick<Organization, "id" | "name"> | null;
+};
+
+export type LiveEvent = {
+	type: "posted" | "claimed" | "released";
+	listing: Listing;
+	donorPoints: number;
+};
+
+export class ClaimConflict extends Error {
+	listing: Listing | null;
+	constructor(message: string, listing: Listing | null) {
+		super(message);
+		this.listing = listing;
+	}
+}
+
+export async function getFeed(signal?: AbortSignal): Promise<Listing[]> {
+	const response = await fetch("/api/feed", { signal, credentials: "include" });
+	const data = await readJson<{ listings: Listing[] }>(response);
+	return data.listings;
+}
+
+export async function claimListing(id: string, pickupAt: string): Promise<Listing> {
+	const response = await fetch(`/api/donations/${encodeURIComponent(id)}/claim`, {
+		method: "POST",
+		credentials: "include",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ pickupAt }),
+	});
+	if (response.status === 409) {
+		const data = (await response.json().catch(() => null)) as { error?: string; listing?: Listing } | null;
+		throw new ClaimConflict(data?.error ?? "Another place just claimed this one.", data?.listing ?? null);
+	}
+	const data = await readJson<{ listing: Listing }>(response);
+	return data.listing;
+}
+
+export async function releaseListing(id: string): Promise<Listing> {
+	const response = await fetch(`/api/donations/${encodeURIComponent(id)}/release`, {
+		method: "POST",
+		credentials: "include",
+	});
+	const data = await readJson<{ listing: Listing }>(response);
+	return data.listing;
+}
+
+export async function getDonorTonight(signal?: AbortSignal): Promise<{ listings: Listing[]; points: number }> {
+	const response = await fetch("/api/donor/tonight", { signal, credentials: "include" });
+	return readJson<{ listings: Listing[]; points: number }>(response);
+}
+
+export async function postTestListing(): Promise<Listing> {
+	const response = await fetch("/api/donor/test-listing", { method: "POST", credentials: "include" });
+	const data = await readJson<{ listing: Listing }>(response);
+	return data.listing;
+}

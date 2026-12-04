@@ -17,6 +17,8 @@ import {
 	signOut,
 	type Organization,
 } from "./api";
+import { DonorTonight } from "./DonorTonight";
+import { Feed } from "./Feed";
 
 const MAIN_ACCOUNTS = new Set(["marlows-kitchen", "hope-house"]);
 
@@ -91,7 +93,7 @@ function AccountGroup({
 	);
 }
 
-function Welcome({
+function SignedInBar({
 	organization,
 	pending,
 	onSignOut,
@@ -101,41 +103,18 @@ function Welcome({
 	onSignOut: () => void;
 }) {
 	return (
-		<section className="card welcome" aria-labelledby="welcome-heading">
-			<h1 id="welcome-heading">You're in as {organization.name}</h1>
-			<p>You're signed in for this demo.</p>
-			<dl className="facts">
-				<div>
-					<dt>Place</dt>
-					<dd>
-						{organization.type} · {organization.address}
-					</dd>
-				</div>
-				{organization.hours ? (
-					<div>
-						<dt>Hours</dt>
-						<dd>{organization.hours}</dd>
-					</div>
-				) : null}
-				{organization.pickup_spot ? (
-					<div>
-						<dt>Pickup spot</dt>
-						<dd>{organization.pickup_spot}</dd>
-					</div>
-				) : null}
-				{organization.accepts ? (
-					<div>
-						<dt>What they can take</dt>
-						<dd>{organization.accepts}</dd>
-					</div>
-				) : null}
-			</dl>
-			<div className="actions">
-				<button type="button" className="button" disabled={pending} onClick={onSignOut}>
+		<div className="topbar">
+			<p className="brand">Nourishare</p>
+			<div className="topbar-account">
+				<p>
+					<span className="visually-hidden">Signed in as </span>
+					<strong>{organization.name}</strong> · {organization.type}
+				</p>
+				<button type="button" className="button-secondary" disabled={pending} onClick={onSignOut}>
 					Switch account
 				</button>
 			</div>
-		</section>
+		</div>
 	);
 }
 
@@ -221,9 +200,13 @@ export default function App() {
 	const recipients = organizations.filter((organization) => organization.kind === "recipient");
 
 	return (
-		<main className="page">
+		<main className={current ? "page page-wide" : "page"}>
 			<header>
-				<p className="brand">Nourishare</p>
+				{current ? (
+					<SignedInBar organization={current} pending={pending} onSignOut={() => void leave()} />
+				) : (
+					<p className="brand">Nourishare</p>
+				)}
 				{current ? null : (
 					<>
 						<h1 className="promise">Share what's left tonight</h1>
@@ -254,7 +237,11 @@ export default function App() {
 			) : null}
 
 			{phase === "ready" && current ? (
-				<Welcome organization={current} pending={pending} onSignOut={() => void leave()} />
+				current.kind === "recipient" ? (
+					<Feed organization={current} organizations={organizations} />
+				) : (
+					<DonorTonight organization={current} />
+				)
 			) : null}
 
 			{phase === "ready" && !current && organizations.length === 0 ? (
@@ -291,10 +278,10 @@ export default function App() {
 				</p>
 			) : null}
 
-			{phase === "ready" ? (
+			{phase === "ready" && !current ? (
 				<section className="card reset" aria-labelledby="reset-heading">
 					<h2 id="reset-heading">Start the demo over</h2>
-					<p>This puts Marlow's Kitchen sample month back the way it was.</p>
+					<p>This puts Marlow's Kitchen sample month and tonight's sample listings back the way they were.</p>
 					{resetEnabled ? (
 						<div className="actions note">
 							{confirmReset ? (

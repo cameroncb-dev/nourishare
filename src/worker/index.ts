@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
 	clearSession,
 	hasResetGrant,
@@ -7,16 +7,146 @@ import {
 	writeResetGrant,
 	writeSessionId,
 } from "./cookies";
-import { findOrganization, listOrganizations, resetDemoData } from "./db";
+import {
+	claimDonation,
+	createTestDonation,
+	donorPoints,
+	findListing,
+	findOrganization,
+	listDonorTonight,
+	listFeed,
+	listOrganizations,
+	releaseDonation,
+	resetDemoData,
+} from "./db";
 import resetSql from "./reset.sql?raw";
 import seedSql from "./seed.sql?raw";
-import type { AppEnv } from "./types";
+import tonightSql from "./tonight.sql?raw";
+import type { AppEnv, AppBindings, LiveEvent, Organization } from "./types";
+
+export { LiveRoom } from "./live-room";
 
 const app = new Hono<AppEnv>();
 
+const LIVE_ROOM_NAME = "tonight";
+const MINUTE = 60 * 1000;
+
 app.use("/api/*", async (c, next) => {
 	await next();
+	// A 101 response carries the WebSocket; rebuilding it to add headers would drop it.
+	if (c.res.status === 101) return;
 	c.header("Cache-Control", "no-store");
+});
+
+async function currentOrganization(c: Context<AppEnv>): Promise<Organization | null> {
+	const organizationId = await readSessionId(c);
+	return organizationId ? findOrganization(c.env.DB, organizationId) : null;
+}
+
+async function broadcast(env: AppBindings, type: LiveEvent["type"], donationId: string) {
+	try {
+		const listing = await findListing(env.DB, donationId);
+		if (!listing) return;
+		const points = await donorPoints(env.DB, listing.donor.id);
+		await env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).broadcast({ type, listing, donorPoints: points });
+	} catch (error) {
+		// The change is saved either way; screens catch up when they reconnect.
+		console.error("Live room broadcast failed", error);
+	}
+}
+
+app.get("/api/live", async (c) => {
+	if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
+		return c.json({ error: "Connect with a WebSocket." }, 426);
+	}
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	const headers = new Headers(c.req.raw.headers);
+	headers.set("x-organization-id", organization.id);
+	headers.set("x-organization-kind", organization.kind);
+	return c.env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).fetch(new Request(c.req.raw.url, { headers }));
+});
+
+app.get("/api/feed", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "recipient") {
+		return c.json({ error: "The food feed is for shelters, pantries, and fridges." }, 403);
+	}
+	const listings = await listFeed(c.env.DB, organization.id);
+	return c.json({ listings });
+});
+
+app.post("/api/donations/:id/claim", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "recipient") {
+		return c.json({ error: "Only shelters, pantries, and fridges can claim food." }, 403);
+	}
+	const id = c.req.param("id");
+	const listing = await findListing(c.env.DB, id);
+	if (!listing) return c.json({ error: "That listing isn't here anymore." }, 404);
+
+	const now = Date.now();
+	const deadline = Date.parse(listing.pick_up_by);
+	if (listing.status === "open" && deadline <= now) {
+		return c.json({ error: "The pick-up window for this one has closed." }, 409);
+	}
+	const body = await c.req.json().catch(() => null);
+	const requested =
+		body && typeof body === "object" && "pickupAt" in body && typeof body.pickupAt === "string"
+			? Date.parse(body.pickupAt)
+			: Number.NaN;
+	let pickupAt = Number.isFinite(requested) ? requested : Math.min(now + 20 * MINUTE, deadline);
+	if (pickupAt > deadline) {
+		return c.json({ error: "Pick a time before the pick-up-by time." }, 400);
+	}
+	pickupAt = Math.max(pickupAt, now);
+
+	const claimed = await claimDonation(c.env.DB, id, organization.id, new Date(pickupAt).toISOString());
+	if (!claimed) {
+		const latest = await findListing(c.env.DB, id);
+		const mine = latest?.status === "claimed" && latest.claimer?.id === organization.id;
+		return c.json(
+			{
+				error: mine ? "You already claimed this one." : "Another place just claimed this one.",
+				listing: latest,
+			},
+			409,
+		);
+	}
+	await broadcast(c.env, "claimed", id);
+	return c.json({ listing: await findListing(c.env.DB, id) });
+});
+
+app.post("/api/donations/:id/release", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	const id = c.req.param("id");
+	const released = await releaseDonation(c.env.DB, id, organization.id);
+	if (!released) return c.json({ error: "This one isn't claimed by you right now." }, 409);
+	await broadcast(c.env, "released", id);
+	return c.json({ listing: await findListing(c.env.DB, id) });
+});
+
+app.get("/api/donor/tonight", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "This page is for kitchens and shops." }, 403);
+	const [listings, points] = await Promise.all([
+		listDonorTonight(c.env.DB, organization.id),
+		donorPoints(c.env.DB, organization.id),
+	]);
+	return c.json({ listings, points });
+});
+
+app.post("/api/donor/test-listing", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "Only kitchens and shops can post food." }, 403);
+	const id = await createTestDonation(c.env.DB, organization);
+	await broadcast(c.env, "posted", id);
+	return c.json({ listing: await findListing(c.env.DB, id) });
 });
 
 app.get("/api/organizations", async (c) => {
@@ -102,7 +232,7 @@ app.post("/api/demo/reset", async (c) => {
 		return c.json({ error: "Reset is protected." }, 401);
 	}
 	try {
-		await resetDemoData(c.env.DB, resetSql, seedSql);
+		await resetDemoData(c.env.DB, resetSql, seedSql, tonightSql);
 		return c.json({ ok: true });
 	} catch (error) {
 		console.error(error);

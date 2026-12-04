@@ -40,5 +40,22 @@
 			"binding": "PHOTOS",
 			"bucket_name": "nourishare-photos"
 		}
+	],
+	// One live room for tonight's feed. Hibernating WebSockets, SQLite-backed storage.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "LIVE_ROOM",
+				"class_name": "LiveRoom"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"LiveRoom"
+			]
+		}
 	]
 }

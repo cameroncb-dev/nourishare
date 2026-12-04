@@ -21,3 +21,26 @@ export type Organization = {
 	hours: string | null;
 	accepts: string | null;
 };
+
+export type DonationStatus = "open" | "claimed" | "picked_up";
+
+export type Listing = {
+	id: string;
+	dish: string;
+	servings: number;
+	allergens: string[];
+	allergens_confirmed: boolean;
+	hot: boolean;
+	pick_up_by: string;
+	status: DonationStatus;
+	pickup_at: string | null;
+	created_at: string;
+	donor: Pick<Organization, "id" | "name" | "type" | "address" | "lat" | "lng" | "pickup_spot">;
+	claimer: Pick<Organization, "id" | "name"> | null;
+};
+
+export type LiveEvent = {
+	type: "posted" | "claimed" | "released";
+	listing: Listing;
+	donorPoints: number;
+};
