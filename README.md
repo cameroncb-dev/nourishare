@@ -115,22 +115,14 @@ The sample month for Marlow's Kitchen is the 30 nights before the day it is load
 
 ## Demo script
 
-Present on a laptop with the kitchen and the shelter side by side. Each window keeps its own sign-in, so use one normal and one private window.
+1. Open Marlow's Kitchen in one browser window and Hope House in a private window, side by side.
+2. Drag a food photo into the donor chat. Within about 5 seconds a draft listing appears.
+3. Tap "Post it". The donation appears on Hope House's screen within a second, marked "Just posted".
+4. Claim it, and the donor's chat updates with points.
+5. Open the label page, switch to Español (translated by Workers AI), and confirm pickup.
+6. The donor's points, mission progress and impact numbers update.
 
-1. **Start fresh.** On the landing page, press Reset demo data. In the left window, Continue as Marlow's Kitchen. In the right window, Continue as Hope House.
-2. **Post with one photo.** In the kitchen chat ("What's left tonight?"), add a food photo or drag one in. The vision model drafts the dish, servings, likely allergens, hot or cold, and a pick-up-by time: "Our best guess from the photo. Please confirm." Check the allergens, then press Post it. The kitchen gets +10 points for a complete listing. This is Marlow's 20th donation, so the chat also shows the Zero-waste partner badge and its window sticker.
-3. **It appears live.** Within a second, Hope House's "Food nearby tonight" list and map show it, marked "Just posted". Try the filters: Ready now, Pick up soon, Hot meals, Bakery.
-4. **Claim it, exactly once.** Hope House picks a pickup time and presses Claim. The card shows the claimed time with a Release button, and the kitchen chat shows the claim and points.
-5. **The label.** From the kitchen chat, open Print sticker to see the 4 by 3 inch sticker with a QR code. Scan it, or press View label on Hope House's card: a phone-sized label with the dish, kitchen, time made, allergens, and storage. Switch to Español.
-6. **Pickup.** On the label, Hope House presses Confirm pickup. The kitchen gets +5 for an on-time handoff, live.
-7. **Impact.** In the kitchen window, open Impact and rewards:
-   - this month's pounds rescued, meals, donations, and on-time rate, all labeled Sample data
-   - the AI's one-sentence summary
-   - the calendar of donation nights
-   - points and level
-   - the badges, including Zero-waste partner with Print window sticker
-   - this week's missions with progress bars, +50 each when finished
-8. **Onboarding (optional).** Back on the landing page, Set up a kitchen walks through welcome, business details, and inviting staff by link or QR code. Set up a shelter or fridge asks for the type, food it accepts, fridge space, and hours.
+Everything works on the deployed public workers.dev URL with MOCK_AI turned off, and nothing loads from outside Cloudflare.
 
 ## How it works
 
