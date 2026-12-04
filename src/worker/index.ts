@@ -9,16 +9,19 @@ import {
 } from "./cookies";
 import {
 	claimDonation,
-	createTestDonation,
+	createListing,
 	donorPoints,
 	findListing,
 	findOrganization,
 	listDonorTonight,
 	listFeed,
 	listOrganizations,
+	readCachedDraft,
 	releaseDonation,
 	resetDemoData,
+	saveCachedDraft,
 } from "./db";
+import { activeModel, draftFromPhoto, TOP_ALLERGENS, validateDraft } from "./ai";
 import resetSql from "./reset.sql?raw";
 import seedSql from "./seed.sql?raw";
 import tonightSql from "./tonight.sql?raw";
@@ -34,7 +37,7 @@ const MINUTE = 60 * 1000;
 app.use("/api/*", async (c, next) => {
 	await next();
 	// A 101 response carries the WebSocket; rebuilding it to add headers would drop it.
-	if (c.res.status === 101) return;
+	if (c.res.status === 101 || c.res.headers.has("Cache-Control")) return;
 	c.header("Cache-Control", "no-store");
 });
 
@@ -140,13 +143,125 @@ app.get("/api/donor/tonight", async (c) => {
 	return c.json({ listings, points });
 });
 
-app.post("/api/donor/test-listing", async (c) => {
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_KEY = /^[0-9a-f]{64}$/;
+
+async function sha256Hex(data: ArrayBuffer | string): Promise<string> {
+	const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+app.post("/api/photos", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "Only kitchens and shops can add photos." }, 403);
+	const form = await c.req.formData().catch(() => null);
+	const photo = form?.get("photo");
+	if (!photo || typeof photo === "string") return c.json({ error: "Add a photo to continue." }, 400);
+	if (!photo.type.startsWith("image/")) return c.json({ error: "That file isn't a photo." }, 400);
+	if (photo.size > MAX_PHOTO_BYTES) return c.json({ error: "That photo is too big. Try one under 10 MB." }, 413);
+	const bytes = await photo.arrayBuffer();
+	const photoKey = await sha256Hex(bytes);
+	const objectKey = `photos/${photoKey}`;
+	if (!(await c.env.PHOTOS.head(objectKey))) {
+		await c.env.PHOTOS.put(objectKey, bytes, { httpMetadata: { contentType: photo.type } });
+	}
+	return c.json({ photoKey });
+});
+
+app.get("/api/photos/:key", async (c) => {
+	const key = c.req.param("key");
+	if (!PHOTO_KEY.test(key)) return c.json({ error: "Not found." }, 404);
+	const object = await c.env.PHOTOS.get(`photos/${key}`);
+	if (!object) return c.json({ error: "Not found." }, 404);
+	return new Response(object.body, {
+		headers: {
+			"content-type": object.httpMetadata?.contentType ?? "application/octet-stream",
+			"cache-control": "private, max-age=86400, immutable",
+		},
+	});
+});
+
+app.post("/api/donor/draft", async (c) => {
 	const organization = await currentOrganization(c);
 	if (!organization) return c.json({ error: "Choose an account first." }, 401);
 	if (organization.kind !== "donor") return c.json({ error: "Only kitchens and shops can post food." }, 403);
-	const id = await createTestDonation(c.env.DB, organization);
+	const body = (await c.req.json().catch(() => null)) as { photoKey?: unknown; description?: unknown } | null;
+	const photoKey = typeof body?.photoKey === "string" && PHOTO_KEY.test(body.photoKey) ? body.photoKey : null;
+	const description = typeof body?.description === "string" ? body.description.trim().slice(0, 500) : "";
+	if (!photoKey && !description) return c.json({ error: "Add a photo or tell us what's left." }, 400);
+
+	const hash = photoKey ?? (await sha256Hex(`note:${description.toLowerCase()}`));
+	const model = activeModel(c.env);
+	let draft = validateDraft(await readCachedDraft(c.env.DB, hash, model));
+	const cached = draft !== null;
+	if (!draft) {
+		let photo: { bytes: ArrayBuffer; type: string } | null = null;
+		if (photoKey) {
+			const object = await c.env.PHOTOS.get(`photos/${photoKey}`);
+			if (!object) return c.json({ error: "That photo didn't upload. Please add it again." }, 400);
+			photo = { bytes: await object.arrayBuffer(), type: object.httpMetadata?.contentType ?? "image/jpeg" };
+		}
+		draft = await draftFromPhoto(c.env, { hash, description, photo });
+		if (draft) await saveCachedDraft(c.env.DB, hash, model, draft);
+	}
+
+	return c.json({
+		draft: draft
+			? {
+					dish: draft.dish,
+					servings: draft.servings,
+					allergens: draft.allergens,
+					hot: draft.hot,
+					pickUpBy: new Date(Date.now() + draft.pick_up_within_minutes * MINUTE).toISOString(),
+				}
+			: null,
+		cached,
+		pickupSpot: organization.pickup_spot ?? "",
+		photoKey,
+	});
+});
+
+app.post("/api/donor/listings", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "Only kitchens and shops can post food." }, 403);
+	const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body) return c.json({ error: "Something went wrong. Please try again." }, 400);
+
+	const dish = typeof body.dish === "string" ? body.dish.trim().replace(/\s+/g, " ") : "";
+	const servings = typeof body.servings === "number" ? body.servings : Number.NaN;
+	const pickUpBy = typeof body.pickUpBy === "string" ? Date.parse(body.pickUpBy) : Number.NaN;
+	const pickupSpot = typeof body.pickupSpot === "string" ? body.pickupSpot.trim().slice(0, 120) : "";
+	const allergens = Array.isArray(body.allergens) ? body.allergens : null;
+	const photoKey = typeof body.photoKey === "string" && PHOTO_KEY.test(body.photoKey) ? body.photoKey : null;
+
+	if (dish.length < 2 || dish.length > 80) return c.json({ error: "Add a dish name." }, 400);
+	if (!Number.isInteger(servings) || servings < 1 || servings > 500) {
+		return c.json({ error: "Add how many servings, from 1 to 500." }, 400);
+	}
+	const now = Date.now();
+	if (!Number.isFinite(pickUpBy) || pickUpBy <= now + 5 * MINUTE || pickUpBy > now + 12 * 60 * MINUTE) {
+		return c.json({ error: "Pick a pick-up-by time within the next 12 hours." }, 400);
+	}
+	if (!allergens || allergens.some((item) => typeof item !== "string" || !(TOP_ALLERGENS as readonly string[]).includes(item))) {
+		return c.json({ error: "Choose allergens from the list." }, 400);
+	}
+
+	const { id, pointsAwarded } = await createListing(c.env.DB, organization.id, {
+		dish,
+		servings,
+		allergens: [...new Set(allergens as string[])],
+		allergensConfirmed: body.allergensConfirmed === true,
+		hot: body.hot === true,
+		pickUpBy: new Date(pickUpBy).toISOString(),
+		pickupSpot,
+		photoKey,
+	});
 	await broadcast(c.env, "posted", id);
-	return c.json({ listing: await findListing(c.env.DB, id) });
+	const [listing, points] = await Promise.all([findListing(c.env.DB, id), donorPoints(c.env.DB, organization.id)]);
+	return c.json({ listing, pointsAwarded, points });
 });
 
 app.get("/api/organizations", async (c) => {

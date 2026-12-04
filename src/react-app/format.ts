@@ -39,6 +39,21 @@ export function formatMiles(miles: number): string {
 	return miles < 0.1 ? "Next door" : `${miles.toFixed(1)} mi away`;
 }
 
+export function toTimeInput(iso: string): string {
+	const date = new Date(iso);
+	return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** "21:30" means the next 21:30 from now, so a time after midnight lands on the right day. */
+export function fromTimeInput(value: string, now: number): string | null {
+	const match = /^(\d{2}):(\d{2})$/.exec(value);
+	if (!match) return null;
+	const date = new Date(now);
+	date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+	if (date.getTime() < now - 30 * MINUTE) date.setDate(date.getDate() + 1);
+	return date.toISOString();
+}
+
 /** Pickup choices from about ten minutes out until the pick-up-by time. */
 export function pickupSlots(listing: Listing, now: number): string[] {
 	const deadline = Date.parse(listing.pick_up_by);

@@ -35,6 +35,7 @@ export type Listing = {
 	status: DonationStatus;
 	pickup_at: string | null;
 	created_at: string;
+	photo_key: string | null;
 	donor: Pick<Organization, "id" | "name" | "type" | "address" | "lat" | "lng" | "pickup_spot">;
 	claimer: Pick<Organization, "id" | "name"> | null;
 };

@@ -41,6 +41,10 @@
 			"bucket_name": "nourishare-photos"
 		}
 	],
+	// Workers AI. Only called when MOCK_AI is not "true".
+	"ai": {
+		"binding": "AI"
+	},
 	// One live room for tonight's feed. Hibernating WebSockets, SQLite-backed storage.
 	"durable_objects": {
 		"bindings": [

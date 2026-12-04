@@ -1,33 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Clock, Plus, Star } from "lucide-react";
-import { getDonorTonight, postTestListing, type LiveEvent, type Listing, type Organization } from "./api";
+import { Check, Clock, Star } from "lucide-react";
+import { getDonorTonight, type LiveEvent, type Listing, type Organization } from "./api";
+import { chatMessage, type ChatMessage } from "./chat";
+import { DonorChat } from "./DonorChat";
 import { LiveBadge } from "./Feed";
 import { formatTime } from "./format";
 import { useLiveRoom } from "./live";
-
-type Notice = { id: number; text: string };
 
 export function DonorTonight({ organization }: { organization: Organization }) {
 	const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
 	const [error, setError] = useState("");
 	const [listings, setListings] = useState<Listing[]>([]);
 	const [points, setPoints] = useState(0);
-	const [notices, setNotices] = useState<Notice[]>([]);
-	const [posting, setPosting] = useState(false);
-	const [postError, setPostError] = useState("");
+	const [messages, setMessages] = useState<ChatMessage[]>([]);
+	const addMessage = useCallback((message: ChatMessage) => setMessages((current) => [...current, message]), []);
 
-	const load = useCallback(async (signal?: AbortSignal) => {
-		try {
-			const data = await getDonorTonight(signal);
-			if (signal?.aborted) return;
-			setListings(data.listings);
-			setPoints(data.points);
-			setPhase("ready");
-		} catch (loadError) {
-			if (signal?.aborted) return;
-			setError(loadError instanceof Error ? loadError.message : "Tonight's posts didn't load. Please try again.");
-			setPhase("error");
-		}
+	const load = useCallback((signal?: AbortSignal) => {
+		return getDonorTonight(signal).then(
+			(data) => {
+				if (signal?.aborted) return;
+				setListings(data.listings);
+				setPoints(data.points);
+				setPhase("ready");
+			},
+			(loadError: unknown) => {
+				if (signal?.aborted) return;
+				setError(loadError instanceof Error ? loadError.message : "Tonight's posts didn't load. Please try again.");
+				setPhase("error");
+			},
+		);
 	}, []);
 
 	useEffect(() => {
@@ -36,57 +37,65 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 		return () => controller.abort();
 	}, [load]);
 
+	const upsert = useCallback((listing: Listing) => {
+		setListings((current) => [listing, ...current.filter((item) => item.id !== listing.id)]);
+	}, []);
+
 	const onEvent = useCallback(
 		(event: LiveEvent) => {
 			const { listing } = event;
 			if (listing.donor.id !== organization.id) return;
 			setPoints(event.donorPoints);
-			setListings((current) => [listing, ...current.filter((item) => item.id !== listing.id)]);
+			upsert(listing);
 			if (event.type === "claimed" && listing.claimer) {
-				const text = `${listing.claimer.name} claimed ${listing.dish}. Pickup at ${formatTime(listing.pickup_at ?? listing.pick_up_by)}.`;
-				setNotices((current) => [{ id: Date.now(), text }, ...current].slice(0, 4));
+				addMessage(
+					chatMessage(
+						"nourishare",
+						`${listing.claimer.name} claimed ${listing.dish}. Pickup at ${formatTime(listing.pickup_at ?? listing.pick_up_by)}. You have ${event.donorPoints} points.`,
+						{ tone: "claim" },
+					),
+				);
 			} else if (event.type === "released") {
-				const text = `${listing.dish} is back on the feed for other places nearby.`;
-				setNotices((current) => [{ id: Date.now(), text }, ...current].slice(0, 4));
+				addMessage(chatMessage("nourishare", `${listing.dish} is back on the feed for other places nearby.`));
 			}
 		},
-		[organization.id],
+		[organization.id, addMessage, upsert],
 	);
 
 	const status = useLiveRoom(onEvent, () => void load());
-
-	async function post() {
-		setPosting(true);
-		setPostError("");
-		try {
-			const listing = await postTestListing();
-			setListings((current) => [listing, ...current.filter((item) => item.id !== listing.id)]);
-		} catch (postFailure) {
-			setPostError(postFailure instanceof Error ? postFailure.message : "That didn't post. Please try again.");
-		} finally {
-			setPosting(false);
-		}
-	}
 
 	return (
 		<section className="donor" aria-labelledby="donor-heading">
 			<div className="feed-head">
 				<div>
 					<h1 id="donor-heading">Tonight at {organization.name}</h1>
-					<p className="lede-small">When a shelter or pantry claims your food, you'll see it here.</p>
+					<p className="lede-small">Post what's left. When a shelter or pantry claims it, you'll see it here.</p>
 				</div>
 				<LiveBadge status={status} />
 			</div>
 
 			<div className="donor-grid">
 				<div className="donor-main">
-					<div aria-live="polite">
-						{notices.map((notice) => (
-							<p key={notice.id} className="notice">
-								<Check size={20} strokeWidth={2.25} aria-hidden="true" />
-								{notice.text}
-							</p>
-						))}
+					<DonorChat
+						organization={organization}
+						messages={messages}
+						onMessage={addMessage}
+						onPosted={(listing, total) => {
+							setPoints(total);
+							upsert(listing);
+						}}
+					/>
+				</div>
+
+				<aside className="donor-side">
+					<div className="card points">
+						<p className="points-label">
+							<Star size={20} strokeWidth={1.9} aria-hidden="true" />
+							Your points
+						</p>
+						<p className="points-total">{points}</p>
+						<p>+10 for each complete listing.</p>
+						<p className="points-note">Includes Sample data</p>
 					</div>
 
 					<div className="card">
@@ -115,40 +124,14 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 									) : (
 										<p className="donor-post-status claimed-text">
 											<Check size={20} strokeWidth={2.25} aria-hidden="true" />
-											{listing.status === "claimed" ? "Claimed" : "Picked up"} by {listing.claimer?.name ?? "a neighbor"}
+											{listing.status === "claimed" ? "Claimed" : "Picked up"} by{" "}
+											{listing.claimer?.name ?? "a neighbor"}
 											{listing.pickup_at ? `, pickup at ${formatTime(listing.pickup_at)}` : ""}
 										</p>
 									)}
 								</li>
 							))}
 						</ul>
-					</div>
-				</div>
-
-				<aside className="donor-side">
-					<div className="card points">
-						<p className="points-label">
-							<Star size={20} strokeWidth={1.9} aria-hidden="true" />
-							Your points
-						</p>
-						<p className="points-total">{points}</p>
-						<p>+10 for each complete listing.</p>
-						<p className="points-note">Includes Sample data</p>
-					</div>
-					<div className="card">
-						<h2>Try the feed</h2>
-						<p>Post a sample dish to see it show up for shelters nearby. For testing only.</p>
-						<div className="actions note">
-							<button type="button" className="button" disabled={posting} aria-busy={posting} onClick={() => void post()}>
-								<Plus size={18} strokeWidth={2} aria-hidden="true" />
-								Post a test listing
-							</button>
-						</div>
-						{postError ? (
-							<p className="status" role="alert">
-								{postError}
-							</p>
-						) : null}
 					</div>
 				</aside>
 			</div>

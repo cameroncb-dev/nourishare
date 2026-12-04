@@ -86,6 +86,7 @@ export type Listing = {
 	status: "open" | "claimed" | "picked_up";
 	pickup_at: string | null;
 	created_at: string;
+	photo_key: string | null;
 	donor: Pick<Organization, "id" | "name" | "type" | "address" | "lat" | "lng" | "pickup_spot">;
 	claimer: Pick<Organization, "id" | "name"> | null;
 };
@@ -139,8 +140,78 @@ export async function getDonorTonight(signal?: AbortSignal): Promise<{ listings:
 	return readJson<{ listings: Listing[]; points: number }>(response);
 }
 
-export async function postTestListing(): Promise<Listing> {
-	const response = await fetch("/api/donor/test-listing", { method: "POST", credentials: "include" });
-	const data = await readJson<{ listing: Listing }>(response);
-	return data.listing;
+export const TOP_ALLERGENS = [
+	"milk",
+	"eggs",
+	"fish",
+	"shellfish",
+	"tree nuts",
+	"peanuts",
+	"wheat",
+	"soybeans",
+	"sesame",
+] as const;
+
+export type Draft = {
+	dish: string;
+	servings: number;
+	allergens: string[];
+	hot: boolean;
+	pickUpBy: string;
+};
+
+export type DraftResult = {
+	draft: Draft | null;
+	cached: boolean;
+	pickupSpot: string;
+	photoKey: string | null;
+};
+
+export type NewListing = {
+	dish: string;
+	servings: number;
+	allergens: string[];
+	allergensConfirmed: boolean;
+	hot: boolean;
+	pickUpBy: string;
+	pickupSpot: string;
+	photoKey: string | null;
+};
+
+export async function uploadPhoto(photo: Blob, name: string): Promise<string> {
+	const form = new FormData();
+	form.append("photo", photo, name);
+	const response = await fetch("/api/photos", { method: "POST", credentials: "include", body: form });
+	const data = await readJson<{ photoKey: string }>(response);
+	return data.photoKey;
+}
+
+export function photoUrl(photoKey: string): string {
+	return `/api/photos/${photoKey}`;
+}
+
+export async function getDraft(
+	input: { photoKey: string | null; description: string },
+	signal?: AbortSignal,
+): Promise<DraftResult> {
+	const response = await fetch("/api/donor/draft", {
+		method: "POST",
+		credentials: "include",
+		signal,
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(input),
+	});
+	return readJson<DraftResult>(response);
+}
+
+export async function postListing(
+	listing: NewListing,
+): Promise<{ listing: Listing; pointsAwarded: number; points: number }> {
+	const response = await fetch("/api/donor/listings", {
+		method: "POST",
+		credentials: "include",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(listing),
+	});
+	return readJson<{ listing: Listing; pointsAwarded: number; points: number }>(response);
 }

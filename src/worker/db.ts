@@ -67,7 +67,8 @@ const LISTING_SELECT = `
 SELECT d.id, d.dish, d.servings, d.allergens, d.allergens_confirmed, d.hot, d.pick_up_by,
   d.status, d.pickup_at, d.created_at,
   o.id AS donor_id, o.name AS donor_name, o.type AS donor_type, o.address AS donor_address,
-  o.lat AS donor_lat, o.lng AS donor_lng, o.pickup_spot AS donor_pickup_spot,
+  o.lat AS donor_lat, o.lng AS donor_lng, COALESCE(d.pickup_spot, o.pickup_spot) AS donor_pickup_spot,
+  d.photo_key,
   c.id AS claimer_id, c.name AS claimer_name
 FROM donations d
 JOIN organizations o ON o.id = d.donor_id
@@ -99,6 +100,7 @@ function asListing(row: Record<string, unknown>): Listing {
 		status: asStatus(row.status),
 		pickup_at: row.pickup_at == null ? null : String(row.pickup_at),
 		created_at: String(row.created_at),
+		photo_key: row.photo_key == null ? null : String(row.photo_key),
 		donor: {
 			id: String(row.donor_id),
 			name: String(row.donor_name),
@@ -183,53 +185,81 @@ export async function releaseDonation(db: D1Database, id: string, recipientId: s
 	return result.meta.changes === 1;
 }
 
-type TestDish = { dish: string; servings: number; allergens: string[]; hot: boolean; minutes: number };
+export async function readCachedDraft(db: D1Database, photoHash: string, model: string): Promise<unknown> {
+	const row = await db
+		.prepare(`SELECT content FROM ai_drafts WHERE photo_hash = ? AND model = ?`)
+		.bind(photoHash, model)
+		.first<{ content: string }>();
+	if (!row) return null;
+	try {
+		return JSON.parse(row.content) as unknown;
+	} catch {
+		return null;
+	}
+}
 
-const TEST_DISHES: Record<string, TestDish[]> = {
-	Restaurant: [
-		{ dish: "Tomato basil soup", servings: 12, allergens: ["milk"], hot: true, minutes: 95 },
-		{ dish: "Roasted chicken and rice", servings: 10, allergens: [], hot: true, minutes: 40 },
-		{ dish: "Vegetable lasagna", servings: 8, allergens: ["milk", "wheat"], hot: true, minutes: 120 },
-	],
-	Bakery: [
-		{ dish: "Sourdough loaves", servings: 14, allergens: ["wheat"], hot: false, minutes: 150 },
-		{ dish: "Morning buns and scones", servings: 18, allergens: ["wheat", "milk", "eggs"], hot: false, minutes: 45 },
-	],
-	Grocer: [
-		{ dish: "Salad greens and ripe fruit", servings: 20, allergens: [], hot: false, minutes: 180 },
-		{ dish: "Yogurt cups and cheese", servings: 16, allergens: ["milk"], hot: false, minutes: 50 },
-	],
+export async function saveCachedDraft(db: D1Database, photoHash: string, model: string, draft: unknown) {
+	await db
+		.prepare(`INSERT OR IGNORE INTO ai_drafts (photo_hash, model, content, created_at) VALUES (?, ?, ?, ?)`)
+		.bind(photoHash, model, JSON.stringify(draft), new Date().toISOString())
+		.run();
+}
+
+export type NewListing = {
+	dish: string;
+	servings: number;
+	allergens: string[];
+	allergensConfirmed: boolean;
+	hot: boolean;
+	pickUpBy: string;
+	pickupSpot: string;
+	photoKey: string | null;
 };
 
-/** A listing for testing the feed before the donor chat exists. */
-export async function createTestDonation(db: D1Database, donor: Organization, now = Date.now()) {
-	const dishes = TEST_DISHES[donor.type] ?? TEST_DISHES.Restaurant;
-	const count = await db
-		.prepare(`SELECT COUNT(*) AS n FROM donations WHERE donor_id = ?`)
-		.bind(donor.id)
-		.first<{ n: number }>();
-	const pick = dishes[Number(count?.n ?? 0) % dishes.length];
+/** A listing is complete when every field is filled and the kitchen confirmed the allergens. */
+export function isCompleteListing(listing: NewListing): boolean {
+	return (
+		listing.dish.length > 0 &&
+		listing.servings > 0 &&
+		listing.pickUpBy.length > 0 &&
+		listing.pickupSpot.length > 0 &&
+		listing.allergensConfirmed
+	);
+}
+
+export async function createListing(db: D1Database, donorId: string, listing: NewListing, now = Date.now()) {
 	const id = `don-${crypto.randomUUID()}`;
 	const createdAt = new Date(now).toISOString();
-	await db.batch([
+	const complete = isCompleteListing(listing);
+	const statements = [
 		db
 			.prepare(
-				`INSERT INTO donations (id, donor_id, dish, servings, allergens, allergens_confirmed, hot, pick_up_by, photo_key, status, claimed_by, pickup_at, created_at)
-VALUES (?, ?, ?, ?, ?, 1, ?, ?, NULL, 'open', NULL, NULL, ?)`,
+				`INSERT INTO donations (id, donor_id, dish, servings, allergens, allergens_confirmed, hot, pick_up_by, photo_key, pickup_spot, status, claimed_by, pickup_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, ?)`,
 			)
 			.bind(
 				id,
-				donor.id,
-				pick.dish,
-				pick.servings,
-				JSON.stringify(pick.allergens),
-				pick.hot ? 1 : 0,
-				new Date(now + pick.minutes * 60 * 1000).toISOString(),
+				donorId,
+				listing.dish,
+				listing.servings,
+				JSON.stringify(listing.allergens),
+				listing.allergensConfirmed ? 1 : 0,
+				listing.hot ? 1 : 0,
+				listing.pickUpBy,
+				listing.photoKey,
+				listing.pickupSpot,
 				createdAt,
 			),
-		db
-			.prepare(`INSERT INTO points_events (id, donor_id, reason, points, created_at) VALUES (?, ?, 'complete_listing', 10, ?)`)
-			.bind(`pts-listing-${id}`, donor.id, createdAt),
-	]);
-	return id;
+	];
+	if (complete) {
+		statements.push(
+			db
+				.prepare(
+					`INSERT INTO points_events (id, donor_id, reason, points, created_at) VALUES (?, ?, 'complete_listing', 10, ?)`,
+				)
+				.bind(`pts-listing-${id}`, donorId, createdAt),
+		);
+	}
+	await db.batch(statements);
+	return { id, pointsAwarded: complete ? 10 : 0 };
 }

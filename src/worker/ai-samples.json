@@ -1,0 +1,22 @@
+[
+	{
+		"keywords": ["soup", "stew", "chili"],
+		"content": "{\"dish\":\"Tomato basil soup\",\"servings\":14,\"allergens\":[\"milk\"],\"hot\":true,\"pick_up_within_minutes\":90}"
+	},
+	{
+		"keywords": ["chicken", "roast", "rice"],
+		"content": "{\"dish\":\"Roasted chicken with rice and greens\",\"servings\":12,\"allergens\":[],\"hot\":true,\"pick_up_within_minutes\":75}"
+	},
+	{
+		"keywords": ["pasta", "lasagna", "ziti", "noodle"],
+		"content": "```json\n{\"dish\":\"Baked ziti\",\"servings\":10,\"allergens\":[\"milk\",\"wheat\"],\"hot\":true,\"pick_up_within_minutes\":90}\n```"
+	},
+	{
+		"keywords": ["bread", "loaf", "loaves", "bun", "scone", "pastr", "croissant", "bagel"],
+		"content": "{\"dish\":\"Day-old bread and pastries\",\"servings\":18,\"allergens\":[\"wheat\",\"milk\",\"eggs\"],\"hot\":false,\"pick_up_within_minutes\":240}"
+	},
+	{
+		"keywords": ["salad", "fruit", "produce", "vegetable", "greens"],
+		"content": "{\"dish\":\"Mixed salad and fresh fruit\",\"servings\":16,\"allergens\":[\"tree nuts\"],\"hot\":false,\"pick_up_within_minutes\":180}"
+	}
+]
