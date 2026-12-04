@@ -31,23 +31,26 @@ export type VisionDraft = {
 	pick_up_within_minutes: number;
 };
 
+/**
+ * Workers AI compiles this with xgrammar, which rejects keywords it can't enforce
+ * (uniqueItems, minimum/maximum, minLength, pattern, format, and similar). Keep to type, properties,
+ * required, items, enum, additionalProperties, and description; validateDraft enforces the rest.
+ */
 const DRAFT_SCHEMA = {
 	type: "object",
 	additionalProperties: false,
 	properties: {
 		dish: { type: "string", description: "Short, plain dish name in sentence case, under 60 characters." },
-		servings: { type: "integer", minimum: 1, maximum: 500 },
+		servings: { type: "integer", description: "How many people it feeds, from 1 to 500." },
 		allergens: {
 			type: "array",
 			items: { type: "string", enum: [...TOP_ALLERGENS] },
-			uniqueItems: true,
+			description: "Each allergen at most once.",
 		},
 		hot: { type: "boolean", description: "True if the food is served hot." },
 		pick_up_within_minutes: {
 			type: "integer",
-			minimum: 15,
-			maximum: 480,
-			description: "How soon it should be picked up to stay safe and good to eat.",
+			description: "How soon it should be picked up to stay safe and good to eat, from 15 to 480 minutes.",
 		},
 	},
 	required: ["dish", "servings", "allergens", "hot", "pick_up_within_minutes"],
@@ -61,6 +64,12 @@ Look at the photo and any note from the kitchen. Reply with JSON only, matching 
 - hot: true for hot cooked meals, false for cold, raw, or baked goods.
 - pick_up_within_minutes: hot meals usually 60 to 120, bakery and produce 120 to 300.`;
 
+/** Rounds a model's number into range; the schema can't carry the bounds. */
+function clampInteger(value: unknown, min: number, max: number): number | null {
+	if (typeof value !== "number" || !Number.isFinite(value)) return null;
+	return Math.min(max, Math.max(min, Math.round(value)));
+}
+
 /** Strict check of anything that claims to be a draft. Returns null unless every field is valid. */
 export function validateDraft(value: unknown): VisionDraft | null {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -71,10 +80,11 @@ export function validateDraft(value: unknown): VisionDraft | null {
 	const dish = typeof record.dish === "string" ? record.dish.trim().replace(/\s+/g, " ") : "";
 	if (dish.length < 2 || dish.length > 80) return null;
 
-	const { servings, hot, pick_up_within_minutes: minutes } = record;
-	if (typeof servings !== "number" || !Number.isInteger(servings) || servings < 1 || servings > 500) return null;
+	const servings = clampInteger(record.servings, 1, 500);
+	const minutes = clampInteger(record.pick_up_within_minutes, 15, 480);
+	const { hot } = record;
+	if (servings === null || minutes === null) return null;
 	if (typeof hot !== "boolean") return null;
-	if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 15 || minutes > 480) return null;
 
 	if (!Array.isArray(record.allergens)) return null;
 	const allergens: Allergen[] = [];
