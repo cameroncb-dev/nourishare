@@ -1,0 +1,6 @@
+# Local secrets for `npm run dev`. Copy this file to .dev.vars.
+# Wrangler loads .dev.vars and does not commit it.
+# Use long random strings. Do not reuse these placeholders.
+
+COOKIE_SECRET=replace-with-a-long-random-string
+RESET_SECRET=replace-with-a-different-long-random-string

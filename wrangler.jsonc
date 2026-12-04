@@ -1,0 +1,49 @@
+/**
+ * Nourishare Worker config.
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ *
+ * Remote D1 and R2 are not created yet. `npx wrangler whoami` reports
+ * "not authenticated", and `wrangler login` needs a person at the browser.
+ * The ids below are local placeholders so `wrangler dev` and local D1 work.
+ * After login, create the resources and replace database_id:
+ *   npx wrangler login
+ *   npx wrangler d1 create nourishare
+ *   npx wrangler r2 bucket create nourishare-photos
+ */
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "nourishare",
+	"main": "./src/worker/index.ts",
+	// Newest date this machine's workerd accepts. A later date fails local dev.
+	"compatibility_date": "2026-08-18",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true,
+	"assets": {
+		"directory": "./dist/client",
+		"not_found_handling": "single-page-application",
+		// API calls always reach Hono, including a full-page navigation.
+		"run_worker_first": ["/api/*"]
+	},
+	// Sample AI responses until a later step calls a Cloudflare-hosted model.
+	"vars": {
+		"MOCK_AI": "true"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "nourishare",
+			// Placeholder UUID. Local dev does not read the remote database.
+			"database_id": "b7e1c4a2-6d58-4f0a-9c33-1a2b8e5d7046",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "PHOTOS",
+			"bucket_name": "nourishare-photos"
+		}
+	]
+}
