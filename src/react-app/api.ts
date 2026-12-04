@@ -93,11 +93,17 @@ export type Listing = {
 	claimer: Pick<Organization, "id" | "name"> | null;
 };
 
+export type RewardNews = {
+	badges: { id: string; name: string }[];
+	missions: { id: string; title: string; points: number }[];
+};
+
 export type LiveEvent = {
 	type: "posted" | "claimed" | "released" | "picked_up";
 	listing: Listing;
 	donorPoints: number;
 	pointsAwarded?: number;
+	rewards?: RewardNews;
 };
 
 export class ClaimConflict extends Error {
@@ -249,14 +255,14 @@ export async function getDraft(
 
 export async function postListing(
 	listing: NewListing,
-): Promise<{ listing: Listing; pointsAwarded: number; points: number }> {
+): Promise<{ listing: Listing; pointsAwarded: number; points: number; rewards: RewardNews }> {
 	const response = await fetch("/api/donor/listings", {
 		method: "POST",
 		credentials: "include",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(listing),
 	});
-	return readJson<{ listing: Listing; pointsAwarded: number; points: number }>(response);
+	return readJson<{ listing: Listing; pointsAwarded: number; points: number; rewards: RewardNews }>(response);
 }
 
 export const DONOR_TYPES = ["Restaurant", "Bakery", "Grocer"] as const;
@@ -310,4 +316,62 @@ export async function acceptInvite(token: string): Promise<Organization> {
 	const response = await fetch(`/api/join/${encodeURIComponent(token)}`, { method: "POST", credentials: "include" });
 	const data = await readJson<{ organization: Organization }>(response);
 	return data.organization;
+}
+
+export type Impact = {
+	month: string;
+	monthLabel: string;
+	inProgress: boolean;
+	previousMonth: string | null;
+	nextMonth: string | null;
+	today: string;
+	stats: { donations: number; pickedUp: number; pounds: number; meals: number; onTimeRate: number | null };
+	nights: { day: string; dishes: string[] }[];
+	points: number;
+	level: { level: number; intoLevel: number; perLevel: number };
+	badges: {
+		id: string;
+		name: string;
+		description: string;
+		goal: number;
+		progress: number;
+		earnedAt: string | null;
+	}[];
+	week: string;
+	missions: {
+		id: string;
+		title: string;
+		detail: string;
+		progress: number;
+		goal: number;
+		done: boolean;
+		points: number;
+	}[];
+};
+
+export type ImpactSummary = { text: string | null; cached: boolean; model: string | null };
+
+export async function getImpact(month: string | null, signal?: AbortSignal): Promise<Impact> {
+	const query = month ? `?month=${encodeURIComponent(month)}` : "";
+	const response = await fetch(`/api/donor/impact${query}`, { credentials: "include", signal });
+	return readJson<Impact>(response);
+}
+
+export async function getImpactSummary(month: string, signal?: AbortSignal): Promise<ImpactSummary> {
+	const response = await fetch(`/api/donor/impact/summary?month=${encodeURIComponent(month)}`, {
+		credentials: "include",
+		signal,
+	});
+	return readJson<ImpactSummary>(response);
+}
+
+export type WindowSticker = { name: string; type: string; earnedAt: string };
+
+export async function getWindowSticker(id: string, signal?: AbortSignal): Promise<WindowSticker> {
+	const response = await fetch(`/api/stickers/${encodeURIComponent(id)}`, { signal });
+	return readJson<WindowSticker>(response);
+}
+
+export function windowStickerPath(organizationId: string): string {
+	return `/sticker/${encodeURIComponent(organizationId)}`;
 }

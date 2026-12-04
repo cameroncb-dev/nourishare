@@ -53,6 +53,19 @@ Every listing has a public, phone-sized label at `/label/<id>`: the dish on a ta
 
 The shelter that claimed a listing, or the kitchen, can tap Confirm pickup on the label when signed in. That marks it picked up, awards +5 on-time points when it's on or before the pick-up-by time, and updates the kitchen chat live. The kitchen chat and Tonight's posts link to each label and sticker; the shelter's claimed card has View label.
 
+## Impact and rewards
+
+Kitchens have two tabs: Tonight (the chat) and Impact and rewards. Every number on the dashboard is labeled Sample data.
+
+- Month view with previous and next: pounds rescued (estimated at about 1 lb per serving picked up), meals (pounds / 1.2), donations, and the on-time pickup rate, plus a calendar marking donation nights.
+- A one-sentence monthly summary from `@cf/ibm-granite/granite-4.0-h-micro`. It's Cloudflare-hosted and small, with no reasoning step, so one sentence comes back fast, and it's the lowest-priced text model in the catalog. It's cached in `impact_summaries` and only written again when something in that month changes after it was saved. With `MOCK_AI` on, a saved sample sentence (`src/worker/ai-sample-summary.json`) is filled in with the numbers.
+- Points and level (a level every 150 points). Badges: First share, 3-night streak, Allergen pro (10 confirmed), and Zero-waste partner (20 donations), which unlocks a printable window sticker at `/sticker/<kitchen id>`.
+- Weekly missions (Monday to Sunday, Providence time) with progress bars: 3 different nights, allergens on every post (at least three), and 5 on-time pickups. Each finished mission is +50, once.
+
+Badges, missions, and mission points are worked out from the donations by `src/worker/rewards.ts`. That runs after every post and pickup, and again when a kitchen screen loads. It is safe to repeat, because the rows have fixed keys. New badges and finished missions show up in the kitchen chat, and the dashboard refreshes from the live room.
+
+The sample month for Marlow's Kitchen is the 30 nights before the day you run `db:setup` or `db:reset`, so it always ends last night. It has 19 donations, so tonight's first post earns Zero-waste partner.
+
 ## Onboarding
 
 The landing page keeps the demo accounts and adds "New to Nourishare?" with Set up a kitchen and Set up a shelter or fridge. Each creates a new row in `organizations` (migration `0003_onboarding.sql` adds `closing_time` and `fridge_space`) and signs you in as it. The demo accounts are never edited, and Reset demo data removes places added through setup.

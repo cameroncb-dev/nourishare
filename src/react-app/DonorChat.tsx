@@ -10,7 +10,7 @@ import {
 	type Organization,
 } from "./api";
 import { formatTime, fromTimeInput, toTimeInput } from "./format";
-import { chatMessage, type ChatMessage } from "./chat";
+import { chatMessage, rewardMessages, type ChatMessage } from "./chat";
 import { preparePhoto } from "./photo";
 
 const DRAFT_TIMEOUT_MS = 9000;
@@ -359,6 +359,7 @@ export function DonorChat({
 					result.pointsAwarded > 0 ? { tone: "points" } : {},
 				),
 			);
+			for (const message of rewardMessages(result.rewards, organization.id)) onMessage(message);
 			setDraft(null);
 			setPhase("compose");
 		} catch (postError) {

@@ -17,7 +17,7 @@ import {
 	signOut,
 	type Organization,
 } from "./api";
-import { DonorTonight } from "./DonorTonight";
+import { DonorHome } from "./DonorHome";
 import { Feed } from "./Feed";
 import { Onboarding } from "./Onboarding";
 
@@ -257,7 +257,7 @@ export default function App() {
 				current.kind === "recipient" ? (
 					<Feed organization={current} organizations={organizations} />
 				) : (
-					<DonorTonight organization={current} />
+					<DonorHome organization={current} />
 				)
 			) : null}
 

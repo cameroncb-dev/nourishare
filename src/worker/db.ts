@@ -357,3 +357,24 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	if (!created) throw new Error("Organization was not saved");
 	return created;
 }
+
+export async function readImpactSummary(
+	db: D1Database,
+	donorId: string,
+	month: string,
+): Promise<{ text: string; created_at: string } | null> {
+	return db
+		.prepare(`SELECT "text" AS text, created_at FROM impact_summaries WHERE donor_id = ? AND month = ?`)
+		.bind(donorId, month)
+		.first<{ text: string; created_at: string }>();
+}
+
+export async function saveImpactSummary(db: D1Database, donorId: string, month: string, text: string) {
+	await db
+		.prepare(
+			`INSERT INTO impact_summaries (donor_id, month, "text", created_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (donor_id, month) DO UPDATE SET "text" = excluded."text", created_at = excluded.created_at`,
+		)
+		.bind(donorId, month, text, new Date().toISOString())
+		.run();
+}

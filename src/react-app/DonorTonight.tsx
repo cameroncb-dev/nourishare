@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Clock, Star } from "lucide-react";
 import { getDonorTonight, labelPath, type LiveEvent, type Listing, type Organization } from "./api";
-import { chatMessage, type ChatMessage } from "./chat";
+import { chatMessage, rewardMessages, type ChatMessage } from "./chat";
 import { DonorChat } from "./DonorChat";
 import { LiveBadge } from "./Feed";
 import { formatTime } from "./format";
 import { useLiveRoom } from "./live";
 
-export function DonorTonight({ organization }: { organization: Organization }) {
+export function DonorTonight({
+	organization,
+	onShowImpact,
+}: {
+	organization: Organization;
+	onShowImpact: () => void;
+}) {
 	const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
 	const [error, setError] = useState("");
 	const [listings, setListings] = useState<Listing[]>([]);
@@ -66,6 +72,7 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 						{ tone: "claim" },
 					),
 				);
+				for (const message of rewardMessages(event.rewards, organization.id)) addMessage(message);
 			} else if (event.type === "released") {
 				addMessage(chatMessage("nourishare", `${listing.dish} is back on the feed for other places nearby.`));
 			}
@@ -105,8 +112,13 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 							Your points
 						</p>
 						<p className="points-total">{points}</p>
-						<p>+10 for each complete listing.</p>
+						<p>+10 complete listing, +5 on-time handoff, +50 finished mission.</p>
 						<p className="points-note">Includes Sample data</p>
+						<div className="actions note">
+							<button type="button" className="button-secondary" onClick={onShowImpact}>
+								See impact and rewards
+							</button>
+						</div>
 					</div>
 
 					<div className="card">

@@ -1488,3 +1488,422 @@ a:focus-visible {
 .onboarding p + p {
 	margin-top: 10px;
 }
+
+.donor-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 4px 0 24px;
+}
+
+.tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 0 18px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: var(--card);
+	color: var(--charcoal);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tab:hover {
+	border-color: var(--forest);
+}
+
+.tab.is-current {
+	background: var(--forest);
+	border-color: var(--forest);
+	color: #fff;
+}
+
+.impact-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+	gap: 24px;
+	align-items: start;
+}
+
+.impact-side {
+	display: grid;
+	gap: 24px;
+}
+
+.sample-chip {
+	min-height: 28px;
+	font-size: 0.8rem;
+}
+
+.month-head,
+.section-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.month-head h2 {
+	margin: 0 4px;
+	min-width: 9.5em;
+	text-align: center;
+}
+
+.month-head .sample-chip,
+.section-head .sample-chip {
+	margin-left: auto;
+}
+
+.section-head h2 {
+	margin: 0;
+}
+
+.month-sofar {
+	font-weight: 500;
+	color: var(--charcoal);
+}
+
+.icon-button:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.summary {
+	margin: 20px 0 0;
+	padding: 18px 20px;
+	border-radius: 20px;
+	background: var(--cream);
+}
+
+.summary blockquote {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.2rem;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.summary figcaption {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+	font-size: 0.88rem;
+	font-weight: 600;
+	color: var(--forest);
+}
+
+.stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	margin: 20px 0 0;
+}
+
+.stats div {
+	display: grid;
+	gap: 4px;
+	padding: 14px 16px;
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	background: #fff;
+}
+
+.stats dd {
+	font-family: var(--font-display);
+	font-size: 1.9rem;
+	font-weight: 700;
+	line-height: 1.1;
+	color: var(--forest);
+}
+
+.stats-note,
+.note-tight {
+	margin-top: 10px;
+	font-size: 0.9rem;
+}
+
+.impact-subhead {
+	margin: 24px 0 8px;
+	font-family: var(--font-display);
+	font-size: 1.15rem;
+	color: var(--forest);
+}
+
+.calendar {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 4px;
+	table-layout: fixed;
+}
+
+.calendar th {
+	font-size: 0.82rem;
+	font-weight: 600;
+	color: var(--charcoal);
+}
+
+.calendar td {
+	text-align: center;
+	padding: 0;
+}
+
+.calendar-day {
+	display: inline-grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	max-width: 100%;
+	border-radius: 50%;
+	font-weight: 500;
+}
+
+.calendar-day.is-night {
+	background: var(--forest);
+	color: #fff;
+	font-weight: 700;
+}
+
+.calendar-day.is-today {
+	box-shadow: inset 0 0 0 2px var(--charcoal);
+}
+
+.calendar-day.is-night.is-today {
+	box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--charcoal);
+}
+
+.calendar-legend {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+	font-size: 0.88rem;
+}
+
+.calendar-key {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--forest);
+}
+
+.calendar-key.is-today {
+	margin-left: 12px;
+	background: transparent;
+	box-shadow: inset 0 0 0 2px var(--charcoal);
+}
+
+.impact-side .points-total {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+.level-line {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 12px 0 6px;
+}
+
+.points-ways {
+	margin-top: 12px;
+	font-size: 0.9rem;
+}
+
+.progress {
+	height: 12px;
+	border-radius: 999px;
+	background: var(--line);
+	overflow: hidden;
+}
+
+.progress span {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+	background: var(--forest);
+	transition: width 400ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.progress span {
+		transition: none;
+	}
+}
+
+.missions,
+.badges {
+	display: grid;
+	gap: 14px;
+	margin: 14px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.mission-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.mission-title,
+.badge-name {
+	font-weight: 700;
+}
+
+.mission-count {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.mission-done,
+.badge-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-weight: 700;
+	color: var(--forest);
+	white-space: nowrap;
+}
+
+.mission-detail,
+.badge-detail {
+	margin: 2px 0 8px;
+	font-size: 0.9rem;
+}
+
+.badge {
+	display: grid;
+	grid-template-columns: 52px minmax(0, 1fr);
+	gap: 14px;
+	align-items: start;
+	padding: 12px;
+	border-radius: 20px;
+	border: 1px dashed var(--line);
+}
+
+.badge.is-earned {
+	border-style: solid;
+	background: #fff;
+}
+
+.badge .badge-detail {
+	margin-bottom: 4px;
+}
+
+.badge-emblem {
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	border: 2px solid var(--line);
+	background: var(--cream);
+	color: var(--charcoal);
+}
+
+.badge.is-earned .badge-emblem {
+	border-color: var(--forest);
+	background: var(--forest);
+	color: #fff;
+}
+
+.badge:not(.is-earned) .badge-status {
+	color: var(--charcoal);
+}
+
+.sticker-link {
+	margin-top: 16px;
+}
+
+.window-sticker {
+	page: window-sticker;
+	width: 5in;
+	height: 5in;
+	display: grid;
+	justify-items: center;
+	align-content: center;
+	gap: 0.08in;
+	padding: 0.3in;
+	border-radius: 50%;
+	border: 1px solid var(--line);
+	background: var(--card);
+	color: var(--charcoal);
+	text-align: center;
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.window-brand {
+	font-family: var(--font-display);
+	font-weight: 700;
+	color: var(--forest);
+	letter-spacing: 0.02em;
+}
+
+.window-emblem {
+	width: 1.7in;
+	height: 1.7in;
+}
+
+.window-title {
+	margin: 0.04in 0 0;
+	font-family: var(--font-display);
+	font-size: 24pt;
+	line-height: 1.05;
+	color: var(--forest);
+}
+
+.window-name {
+	font-size: 20pt;
+	padding: 2px 14px 0;
+}
+
+.window-line {
+	max-width: 3.4in;
+	font-size: 10.5pt;
+}
+
+.window-since {
+	font-size: 9.5pt;
+	font-weight: 600;
+}
+
+@page window-sticker {
+	size: 5in 5in;
+	margin: 0;
+}
+
+@media print {
+	.window-sticker {
+		border: 0;
+	}
+}
+
+@media (max-width: 900px) {
+	.impact-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (max-width: 640px) {
+	.stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.calendar-day {
+		width: 36px;
+		height: 36px;
+	}
+
+	.month-head h2 {
+		min-width: 0;
+	}
+}

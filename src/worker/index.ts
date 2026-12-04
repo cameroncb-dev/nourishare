@@ -22,18 +22,22 @@ import {
 	listFeed,
 	listOrganizations,
 	readCachedDraft,
+	readImpactSummary,
 	readLabelTranslation,
 	releaseDonation,
 	resetDemoData,
 	saveCachedDraft,
+	saveImpactSummary,
 	saveLabelTranslation,
 } from "./db";
-import { activeModel, draftFromPhoto, TOP_ALLERGENS, translateStrings, validateDraft } from "./ai";
+import { activeModel, draftFromPhoto, isMockAi, MOCK_MODEL, SUMMARY_MODEL, summarizeMonth, TOP_ALLERGENS, translateStrings, validateDraft } from "./ai";
+import { impactDashboard, lastActivity, monthDonations, monthLabel, monthStats } from "./impact";
+import { localDay, syncRewards } from "./rewards";
 import { eatBy, englishLabel, parseLabelContent, type LabelLang } from "./label";
 import resetSql from "./reset.sql?raw";
 import seedSql from "./seed.sql?raw";
 import tonightSql from "./tonight.sql?raw";
-import type { AppEnv, AppBindings, LiveEvent, Organization } from "./types";
+import type { AppEnv, AppBindings, LiveEvent, Organization, RewardNews } from "./types";
 
 export { LiveRoom } from "./live-room";
 
@@ -54,12 +58,18 @@ async function currentOrganization(c: Context<AppEnv>): Promise<Organization | n
 	return organizationId ? findOrganization(c.env.DB, organizationId) : null;
 }
 
-async function broadcast(env: AppBindings, type: LiveEvent["type"], donationId: string, pointsAwarded?: number) {
+async function broadcast(
+	env: AppBindings,
+	type: LiveEvent["type"],
+	donationId: string,
+	pointsAwarded?: number,
+	rewards?: RewardNews,
+) {
 	try {
 		const listing = await findListing(env.DB, donationId);
 		if (!listing) return;
 		const points = await donorPoints(env.DB, listing.donor.id);
-		await env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).broadcast({ type, listing, donorPoints: points, pointsAwarded });
+		await env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).broadcast({ type, listing, donorPoints: points, pointsAwarded, rewards });
 	} catch (error) {
 		// The change is saved either way; screens catch up when they reconnect.
 		console.error("Live room broadcast failed", error);
@@ -144,6 +154,7 @@ app.get("/api/donor/tonight", async (c) => {
 	const organization = await currentOrganization(c);
 	if (!organization) return c.json({ error: "Choose an account first." }, 401);
 	if (organization.kind !== "donor") return c.json({ error: "This page is for kitchens and shops." }, 403);
+	await syncRewards(c.env.DB, organization.id);
 	const [listings, points] = await Promise.all([
 		listDonorTonight(c.env.DB, organization.id),
 		donorPoints(c.env.DB, organization.id),
@@ -267,9 +278,10 @@ app.post("/api/donor/listings", async (c) => {
 		pickupSpot,
 		photoKey,
 	});
-	await broadcast(c.env, "posted", id);
+	const rewards = await syncRewards(c.env.DB, organization.id);
+	await broadcast(c.env, "posted", id, pointsAwarded, rewards);
 	const [listing, points] = await Promise.all([findListing(c.env.DB, id), donorPoints(c.env.DB, organization.id)]);
-	return c.json({ listing, pointsAwarded, points });
+	return c.json({ listing, pointsAwarded, points, rewards });
 });
 
 app.get("/api/labels/:id", async (c) => {
@@ -336,8 +348,63 @@ app.post("/api/donations/:id/pickup", async (c) => {
 			409,
 		);
 	}
-	await broadcast(c.env, "picked_up", listing.id, result.pointsAwarded);
+	const rewards = await syncRewards(c.env.DB, listing.donor.id);
+	await broadcast(c.env, "picked_up", listing.id, result.pointsAwarded, rewards);
 	return c.json({ listing: await findListing(c.env.DB, listing.id), pointsAwarded: result.pointsAwarded });
+});
+
+app.get("/api/donor/impact", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "This page is for kitchens and shops." }, 403);
+	await syncRewards(c.env.DB, organization.id);
+	return c.json(await impactDashboard(c.env.DB, organization.id, c.req.query("month") ?? null));
+});
+
+/**
+ * One AI sentence per donor and month, cached in impact_summaries. It is written again only
+ * when something in that month changed after it was saved, so a finished month is written once.
+ */
+app.get("/api/donor/impact/summary", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "This page is for kitchens and shops." }, 403);
+	const month = c.req.query("month") ?? "";
+	if (!/^\d{4}-\d{2}$/.test(month)) return c.json({ error: "Choose a month." }, 400);
+	const { inMonth } = await monthDonations(c.env.DB, organization.id, month);
+	const model = isMockAi(c.env) ? MOCK_MODEL : SUMMARY_MODEL;
+	if (inMonth.length === 0) {
+		return c.json({ text: `Nothing shared in ${monthLabel(month)} yet.`, cached: false, model: null });
+	}
+	const cached = await readImpactSummary(c.env.DB, organization.id, month);
+	if (cached && Date.parse(cached.created_at) >= lastActivity(inMonth)) {
+		return c.json({ text: cached.text, cached: true, model });
+	}
+	const stats = monthStats(inMonth);
+	const text = await summarizeMonth(c.env, {
+		name: organization.name,
+		month: monthLabel(month).split(" ")[0],
+		inProgress: month === localDay(Date.now()).slice(0, 7),
+		...stats,
+	});
+	if (!text) {
+		return c.json({ text: cached?.text ?? null, cached: Boolean(cached), model });
+	}
+	await saveImpactSummary(c.env.DB, organization.id, month, text);
+	return c.json({ text, cached: false, model });
+});
+
+app.get("/api/stickers/:id", async (c) => {
+	const organization = await findOrganization(c.env.DB, c.req.param("id"));
+	const badge = organization
+		? await c.env.DB.prepare(`SELECT earned_at FROM badges WHERE donor_id = ? AND badge = 'zero_waste_partner'`)
+				.bind(organization.id)
+				.first<{ earned_at: string }>()
+		: null;
+	if (!organization || !badge) {
+		return c.json({ error: "This window sticker unlocks with the Zero-waste partner badge." }, 404);
+	}
+	return c.json({ name: organization.name, type: organization.type, earnedAt: badge.earned_at });
 });
 
 const DONOR_TYPES = ["Restaurant", "Bakery", "Grocer"];

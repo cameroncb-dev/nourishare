@@ -42,9 +42,15 @@ export type Listing = {
 	claimer: Pick<Organization, "id" | "name"> | null;
 };
 
+export type RewardNews = {
+	badges: { id: string; name: string }[];
+	missions: { id: string; title: string; points: number }[];
+};
+
 export type LiveEvent = {
 	type: "posted" | "claimed" | "released" | "picked_up";
 	listing: Listing;
 	donorPoints: number;
 	pointsAwarded?: number;
+	rewards?: RewardNews;
 };

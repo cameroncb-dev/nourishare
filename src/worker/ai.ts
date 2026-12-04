@@ -1,5 +1,6 @@
 import mockSamples from "./ai-samples.json";
 import spanishSample from "./ai-sample-es.json";
+import summarySample from "./ai-sample-summary.json";
 
 /**
  * Cloudflare-hosted, accepts images, supports json_schema output, and is a
@@ -125,7 +126,7 @@ function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): 
 	const timeout = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
 			controller.abort();
-			reject(new Error("Vision model timed out"));
+			reject(new Error("Workers AI timed out"));
 		}, ms);
 	});
 	return Promise.race([work(controller.signal), timeout]).finally(() => {
@@ -276,4 +277,93 @@ export async function draftFromPhoto(env: Env, input: DraftInput): Promise<Visio
 
 export function activeModel(env: Env): string {
 	return isMockAi(env) ? MOCK_MODEL : VISION_MODEL;
+}
+
+/**
+ * Cloudflare-hosted IBM Granite 4.0 H Micro: a small instruct model with no reasoning step,
+ * so one sentence comes back fast, and it is the lowest-priced text model in the catalog.
+ */
+export const SUMMARY_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+
+export type SummaryFacts = {
+	name: string;
+	month: string;
+	inProgress: boolean;
+	donations: number;
+	pickedUp: number;
+	pounds: number;
+	meals: number;
+	onTimeRate: number | null;
+};
+
+function fillTemplate(template: string, facts: SummaryFacts): string {
+	const values: Record<string, string> = {
+		name: facts.name,
+		month: facts.month,
+		donations: String(facts.donations),
+		pounds: String(facts.pounds),
+		meals: String(facts.meals),
+		onTime: facts.onTimeRate === null ? "none" : `${facts.onTimeRate}%`,
+	};
+	return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
+}
+
+/** One plain sentence, no quotes or markdown, or null if the model didn't give one. */
+export function cleanSummary(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const text = value
+		.replace(/[*_#`"“”]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	const sentence = /^.*?[.!](?=\s|$)/.exec(text)?.[0] ?? text;
+	if (sentence.length < 20 || sentence.length > 260) return null;
+	return /[.!]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
+/**
+ * Writes the donor's one-sentence monthly summary from the numbers. Returns null on failure
+ * or after the timeout. MOCK_AI uses a saved sample sentence filled in with the numbers.
+ */
+export async function summarizeMonth(env: Env, facts: SummaryFacts): Promise<string | null> {
+	if (isMockAi(env)) {
+		if (String(env.MOCK_AI) === "fail") return null;
+		const sample = summarySample as { finished: string; inProgress: string };
+		return fillTemplate(facts.inProgress ? sample.inProgress : sample.finished, facts);
+	}
+	const numbers = [
+		`Kitchen: ${facts.name}`,
+		`Month: ${facts.month}${facts.inProgress ? " (still in progress)" : ""}`,
+		`Dishes shared: ${facts.donations}`,
+		`Pickups completed: ${facts.pickedUp}`,
+		`Food picked up: about ${facts.pounds} pounds`,
+		`Meals: about ${facts.meals}`,
+		`On-time pickup rate: ${facts.onTimeRate === null ? "no pickups yet" : `${facts.onTimeRate}%`}`,
+	].join("\n");
+	try {
+		const output = await withTimeout(
+			(signal) =>
+				realAi(env).run(
+					SUMMARY_MODEL,
+					{
+						messages: [
+							{
+								role: "system",
+								content:
+									"You write one warm, plain sentence for a restaurant about the leftover food it shared with shelters this month. Use only the numbers given. Under 35 words. No emoji, no quotes, no guilt, no exclamation marks.",
+							},
+							{ role: "user", content: numbers },
+						],
+						max_tokens: 90,
+						temperature: 0.4,
+					},
+					{ signal },
+				),
+			AI_TIMEOUT_MS,
+		);
+		const response = (output as { response?: unknown; choices?: { message?: { content?: unknown } }[] }) ?? {};
+		return cleanSummary(response.response ?? response.choices?.[0]?.message?.content);
+	} catch (error) {
+		console.error("Impact summary failed", error);
+		return null;
+	}
 }

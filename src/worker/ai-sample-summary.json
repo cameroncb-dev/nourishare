@@ -1,0 +1,4 @@
+{
+	"finished": "In {month}, {name} shared {donations} dishes, and neighbors picked up about {pounds} pounds of food, close to {meals} meals, with {onTime} of pickups on time.",
+	"inProgress": "So far in {month}, {name} has shared {donations} dishes, and neighbors have picked up about {pounds} pounds of food, close to {meals} meals."
+}
