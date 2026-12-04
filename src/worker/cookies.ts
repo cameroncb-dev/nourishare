@@ -68,3 +68,34 @@ export async function secretMatches(provided: string, expected: string): Promise
 	}
 	return mismatch === 0;
 }
+
+function base64Url(bytes: ArrayBuffer): string {
+	let binary = "";
+	for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+	return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function inviteSignature(organizationId: string, secret: string): Promise<string> {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(secret),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`invite:${organizationId}`));
+	return base64Url(signature);
+}
+
+/** A staff invite is the organization id plus an HMAC of it, signed with the cookie key. */
+export async function makeInviteToken(organizationId: string, secret: string): Promise<string> {
+	return `${organizationId}.${await inviteSignature(organizationId, secret)}`;
+}
+
+export async function readInviteToken(token: string, secret: string): Promise<string | null> {
+	const dot = token.lastIndexOf(".");
+	if (dot <= 0) return null;
+	const organizationId = token.slice(0, dot);
+	const expected = await inviteSignature(organizationId, secret);
+	return (await secretMatches(token.slice(dot + 1), expected)) ? organizationId : null;
+}

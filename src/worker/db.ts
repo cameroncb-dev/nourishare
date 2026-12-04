@@ -10,7 +10,13 @@ const ACCOUNT_ORDER = [
 	"elm-street-fridge",
 ];
 
-const ORGANIZATION_COLUMNS = `id, name, kind, type, address, lat, lng, pickup_spot, hours, accepts`;
+const ORGANIZATION_COLUMNS = `id, name, kind, type, address, lat, lng, pickup_spot, hours, accepts, closing_time, fridge_space`;
+
+/** Demo accounts first in their usual order, then places that joined through onboarding. */
+function accountRank(id: string): number {
+	const index = ACCOUNT_ORDER.indexOf(id);
+	return index === -1 ? ACCOUNT_ORDER.length : index;
+}
 
 function asKind(value: unknown): OrganizationKind {
 	if (value === "donor" || value === "recipient") return value;
@@ -29,6 +35,8 @@ function asOrganization(row: Record<string, unknown>): Organization {
 		pickup_spot: row.pickup_spot == null ? null : String(row.pickup_spot),
 		hours: row.hours == null ? null : String(row.hours),
 		accepts: row.accepts == null ? null : String(row.accepts),
+		closing_time: row.closing_time == null ? null : String(row.closing_time),
+		fridge_space: row.fridge_space == null ? null : String(row.fridge_space),
 	};
 }
 
@@ -38,7 +46,7 @@ export async function listOrganizations(db: D1Database): Promise<Organization[]>
 		.all<Record<string, unknown>>();
 	return results
 		.map(asOrganization)
-		.sort((a, b) => ACCOUNT_ORDER.indexOf(a.id) - ACCOUNT_ORDER.indexOf(b.id));
+		.sort((a, b) => accountRank(a.id) - accountRank(b.id));
 }
 
 export async function findOrganization(
@@ -302,4 +310,50 @@ export async function confirmPickup(
 		.bind(`pts-ontime-${listing.id}`, listing.donor.id, pickedUpAt)
 		.run();
 	return { pointsAwarded: 5 };
+}
+
+export type NewOrganization = Omit<Organization, "id" | "lat" | "lng">;
+
+/** No geocoding service, so new places get a stable spot near the demo neighborhood. */
+function placeNearby(seed: string): { lat: number; lng: number } {
+	let hash = 0;
+	for (const character of seed) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+	const angle = ((hash % 360) * Math.PI) / 180;
+	const distance = 0.002 + ((hash >>> 9) % 40) / 10000;
+	return { lat: 41.8255 + Math.sin(angle) * distance, lng: -71.4025 + Math.cos(angle) * distance };
+}
+
+export async function createOrganization(db: D1Database, details: NewOrganization): Promise<Organization> {
+	const slug = details.name
+		.toLowerCase()
+		.normalize("NFKD")
+		.replace(/['\u2019]/g, "")
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 40);
+	const id = `${slug || "place"}-${crypto.randomUUID().slice(0, 6)}`;
+	const { lat, lng } = placeNearby(id);
+	await db
+		.prepare(
+			`INSERT INTO organizations (id, name, kind, type, address, lat, lng, pickup_spot, hours, accepts, closing_time, fridge_space)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		)
+		.bind(
+			id,
+			details.name,
+			details.kind,
+			details.type,
+			details.address,
+			lat,
+			lng,
+			details.pickup_spot,
+			details.hours,
+			details.accepts,
+			details.closing_time,
+			details.fridge_space,
+		)
+		.run();
+	const created = await findOrganization(db, id);
+	if (!created) throw new Error("Organization was not saved");
+	return created;
 }

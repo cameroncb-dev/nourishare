@@ -11,6 +11,8 @@ export type Organization = {
 	pickup_spot: string | null;
 	hours: string | null;
 	accepts: string | null;
+	closing_time: string | null;
+	fridge_space: string | null;
 };
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -255,4 +257,57 @@ export async function postListing(
 		body: JSON.stringify(listing),
 	});
 	return readJson<{ listing: Listing; pointsAwarded: number; points: number }>(response);
+}
+
+export const DONOR_TYPES = ["Restaurant", "Bakery", "Grocer"] as const;
+export const RECIPIENT_TYPES = ["Shelter", "Pantry", "Community fridge"] as const;
+export const ACCEPTS = ["Hot meals", "Prepared food", "Bakery", "Produce", "Packaged groceries"] as const;
+export const FRIDGE_SPACE = ["No fridge", "A shelf or two", "A full fridge", "Walk-in cooler"] as const;
+
+export type DonorDetails = {
+	kind: "donor";
+	name: string;
+	address: string;
+	type: string;
+	pickup_spot: string;
+	closing_time: string;
+};
+
+export type RecipientDetails = {
+	kind: "recipient";
+	name: string;
+	address: string;
+	type: string;
+	accepts: string[];
+	fridge_space: string;
+	hours: string;
+};
+
+export async function createOrganization(details: DonorDetails | RecipientDetails): Promise<Organization> {
+	const response = await fetch("/api/onboarding", {
+		method: "POST",
+		credentials: "include",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(details),
+	});
+	const data = await readJson<{ organization: Organization }>(response);
+	return data.organization;
+}
+
+export async function getInvitePath(signal?: AbortSignal): Promise<string> {
+	const response = await fetch("/api/invite", { credentials: "include", signal });
+	const data = await readJson<{ path: string }>(response);
+	return data.path;
+}
+
+export async function getInvite(token: string, signal?: AbortSignal): Promise<Pick<Organization, "id" | "name" | "type">> {
+	const response = await fetch(`/api/join/${encodeURIComponent(token)}`, { credentials: "include", signal });
+	const data = await readJson<{ organization: Pick<Organization, "id" | "name" | "type"> }>(response);
+	return data.organization;
+}
+
+export async function acceptInvite(token: string): Promise<Organization> {
+	const response = await fetch(`/api/join/${encodeURIComponent(token)}`, { method: "POST", credentials: "include" });
+	const data = await readJson<{ organization: Organization }>(response);
+	return data.organization;
 }

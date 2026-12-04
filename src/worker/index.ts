@@ -2,6 +2,8 @@ import { Hono, type Context } from "hono";
 import {
 	clearSession,
 	hasResetGrant,
+	makeInviteToken,
+	readInviteToken,
 	readSessionId,
 	secretMatches,
 	writeResetGrant,
@@ -11,6 +13,8 @@ import {
 	claimDonation,
 	confirmPickup,
 	createListing,
+	createOrganization,
+	type NewOrganization,
 	donorPoints,
 	findListing,
 	findOrganization,
@@ -334,6 +338,92 @@ app.post("/api/donations/:id/pickup", async (c) => {
 	}
 	await broadcast(c.env, "picked_up", listing.id, result.pointsAwarded);
 	return c.json({ listing: await findListing(c.env.DB, listing.id), pointsAwarded: result.pointsAwarded });
+});
+
+const DONOR_TYPES = ["Restaurant", "Bakery", "Grocer"];
+const RECIPIENT_TYPES = ["Shelter", "Pantry", "Community fridge"];
+const ACCEPTS = ["Hot meals", "Prepared food", "Bakery", "Produce", "Packaged groceries"];
+const FRIDGE_SPACE = ["No fridge", "A shelf or two", "A full fridge", "Walk-in cooler"];
+
+function text(value: unknown, min: number, max: number): string | null {
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim().replace(/\s+/g, " ");
+	return trimmed.length >= min && trimmed.length <= max ? trimmed : null;
+}
+
+app.post("/api/onboarding", async (c) => {
+	if (!c.env.COOKIE_SECRET) {
+		return c.json({ error: "The signing key is missing. Add COOKIE_SECRET to .dev.vars and restart." }, 500);
+	}
+	const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body) return c.json({ error: "Something went wrong. Please try again." }, 400);
+	const kind = body.kind === "donor" || body.kind === "recipient" ? body.kind : null;
+	const name = text(body.name, 2, 80);
+	const address = text(body.address, 5, 160);
+	const type = typeof body.type === "string" ? body.type : "";
+	if (!kind) return c.json({ error: "Choose a kitchen or a shelter to set up." }, 400);
+	if (!name) return c.json({ error: "Add the name of your place." }, 400);
+	if (!address) return c.json({ error: "Add the street address." }, 400);
+
+	let details: NewOrganization;
+	if (kind === "donor") {
+		const pickupSpot = text(body.pickup_spot, 2, 120);
+		const closingTime = typeof body.closing_time === "string" && /^\d{2}:\d{2}$/.test(body.closing_time) ? body.closing_time : null;
+		if (!DONOR_TYPES.includes(type)) return c.json({ error: "Choose what kind of place it is." }, 400);
+		if (!pickupSpot) return c.json({ error: "Add where shelters should pick up." }, 400);
+		if (!closingTime) return c.json({ error: "Add your closing time." }, 400);
+		details = { kind, name, address, type, pickup_spot: pickupSpot, closing_time: closingTime, hours: null, accepts: null, fridge_space: null };
+	} else {
+		const accepts = Array.isArray(body.accepts) ? body.accepts.filter((item): item is string => typeof item === "string" && ACCEPTS.includes(item)) : [];
+		const fridgeSpace = typeof body.fridge_space === "string" && FRIDGE_SPACE.includes(body.fridge_space) ? body.fridge_space : null;
+		const hours = text(body.hours, 2, 120);
+		if (!RECIPIENT_TYPES.includes(type)) return c.json({ error: "Choose what kind of place it is." }, 400);
+		if (accepts.length === 0) return c.json({ error: "Choose at least one kind of food you can take." }, 400);
+		if (!fridgeSpace) return c.json({ error: "Choose how much fridge space you have." }, 400);
+		if (!hours) return c.json({ error: "Add when someone can receive food." }, 400);
+		details = {
+			kind,
+			name,
+			address,
+			type,
+			pickup_spot: null,
+			closing_time: null,
+			hours,
+			accepts: [...new Set(accepts)].join(", "),
+			fridge_space: fridgeSpace,
+		};
+	}
+
+	const organization = await createOrganization(c.env.DB, details);
+	await writeSessionId(c, organization.id);
+	return c.json({ organization });
+});
+
+app.get("/api/invite", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization || !c.env.COOKIE_SECRET) return c.json({ error: "Choose an account first." }, 401);
+	if (organization.kind !== "donor") return c.json({ error: "Staff invites are for kitchens and shops." }, 403);
+	const token = await makeInviteToken(organization.id, c.env.COOKIE_SECRET);
+	return c.json({ path: `/join/${encodeURIComponent(token)}` });
+});
+
+async function inviteOrganization(c: Context<AppEnv>, token: string): Promise<Organization | null> {
+	if (!c.env.COOKIE_SECRET) return null;
+	const organizationId = await readInviteToken(token, c.env.COOKIE_SECRET);
+	return organizationId ? findOrganization(c.env.DB, organizationId) : null;
+}
+
+app.get("/api/join/:token", async (c) => {
+	const organization = await inviteOrganization(c, c.req.param("token"));
+	if (!organization) return c.json({ error: "This invite link doesn't work. Ask your manager for a new one." }, 404);
+	return c.json({ organization: { id: organization.id, name: organization.name, type: organization.type } });
+});
+
+app.post("/api/join/:token", async (c) => {
+	const organization = await inviteOrganization(c, c.req.param("token"));
+	if (!organization) return c.json({ error: "This invite link doesn't work. Ask your manager for a new one." }, 404);
+	await writeSessionId(c, organization.id);
+	return c.json({ organization });
 });
 
 app.get("/api/organizations", async (c) => {

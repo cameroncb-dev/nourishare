@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { DonorTonight } from "./DonorTonight";
 import { Feed } from "./Feed";
+import { Onboarding } from "./Onboarding";
 
 const MAIN_ACCOUNTS = new Set(["marlows-kitchen", "hope-house"]);
 
@@ -129,6 +130,7 @@ export default function App() {
 	const [actionError, setActionError] = useState("");
 	const [confirmReset, setConfirmReset] = useState(false);
 	const [resetMessage, setResetMessage] = useState("");
+	const [onboarding, setOnboarding] = useState<Organization["kind"] | null>(null);
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -196,6 +198,21 @@ export default function App() {
 		}
 	}
 
+	function startOnboarding(kind: Organization["kind"]) {
+		setActionError("");
+		setResetMessage("");
+		setOnboarding(kind);
+		window.scrollTo(0, 0);
+	}
+
+	function finishOnboarding(organization: Organization) {
+		setOrganizations((previous) => [...previous, organization]);
+		setCurrent(organization);
+		setOnboarding(null);
+		window.scrollTo(0, 0);
+	}
+
+	const onboardingOpen = phase === "ready" && !current && onboarding !== null;
 	const donors = organizations.filter((organization) => organization.kind === "donor");
 	const recipients = organizations.filter((organization) => organization.kind === "recipient");
 
@@ -207,7 +224,7 @@ export default function App() {
 				) : (
 					<p className="brand">Nourishare</p>
 				)}
-				{current ? null : (
+				{current || onboardingOpen ? null : (
 					<>
 						<h1 className="promise">Share what's left tonight</h1>
 						<p className="lede">
@@ -244,14 +261,18 @@ export default function App() {
 				)
 			) : null}
 
-			{phase === "ready" && !current && organizations.length === 0 ? (
+			{onboardingOpen ? (
+				<Onboarding kind={onboarding} onCancel={() => setOnboarding(null)} onDone={finishOnboarding} />
+			) : null}
+
+			{phase === "ready" && !current && !onboardingOpen && organizations.length === 0 ? (
 				<section className="card">
 					<h2>No demo accounts yet</h2>
 					<p>From the project folder, run npm run db:setup, then refresh.</p>
 				</section>
 			) : null}
 
-			{phase === "ready" && !current && organizations.length > 0 ? (
+			{phase === "ready" && !current && !onboardingOpen && organizations.length > 0 ? (
 				<div className="columns">
 					<AccountGroup
 						title="Kitchens and shops"
@@ -278,10 +299,30 @@ export default function App() {
 				</p>
 			) : null}
 
-			{phase === "ready" && !current ? (
+			{phase === "ready" && !current && !onboardingOpen ? (
+				<section className="card setup" aria-labelledby="setup-heading">
+					<h2 id="setup-heading">New to Nourishare?</h2>
+					<p>Set up your own kitchen or shelter in a few short steps. The demo accounts stay as they are.</p>
+					<div className="actions note">
+						<button type="button" className="button" onClick={() => startOnboarding("donor")}>
+							<UtensilsCrossed size={18} aria-hidden="true" />
+							Set up a kitchen
+						</button>
+						<button type="button" className="button-secondary" onClick={() => startOnboarding("recipient")}>
+							<House size={18} aria-hidden="true" />
+							Set up a shelter or fridge
+						</button>
+					</div>
+				</section>
+			) : null}
+
+			{phase === "ready" && !current && !onboardingOpen ? (
 				<section className="card reset" aria-labelledby="reset-heading">
 					<h2 id="reset-heading">Start the demo over</h2>
-					<p>This puts Marlow's Kitchen sample month and tonight's sample listings back the way they were.</p>
+					<p>
+						This puts Marlow's Kitchen sample month and tonight's sample listings back the way they were, and
+						removes places added through setup.
+					</p>
 					{resetEnabled ? (
 						<div className="actions note">
 							{confirmReset ? (

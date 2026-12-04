@@ -20,6 +20,8 @@ export type Organization = {
 	pickup_spot: string | null;
 	hours: string | null;
 	accepts: string | null;
+	closing_time: string | null;
+	fridge_space: string | null;
 };
 
 export type DonationStatus = "open" | "claimed" | "picked_up";

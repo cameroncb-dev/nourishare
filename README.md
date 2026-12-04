@@ -53,6 +53,15 @@ Every listing has a public, phone-sized label at `/label/<id>`: the dish on a ta
 
 The shelter that claimed a listing, or the kitchen, can tap Confirm pickup on the label when signed in. That marks it picked up, awards +5 on-time points when it's on or before the pick-up-by time, and updates the kitchen chat live. The kitchen chat and Tonight's posts link to each label and sticker; the shelter's claimed card has View label.
 
+## Onboarding
+
+The landing page keeps the demo accounts and adds "New to Nourishare?" with Set up a kitchen and Set up a shelter or fridge. Each creates a new row in `organizations` (migration `0003_onboarding.sql` adds `closing_time` and `fridge_space`) and signs you in as it. The demo accounts are never edited, and Reset demo data removes places added through setup.
+
+- Kitchen manager: welcome; business details (name, kind of place, address, pickup spot, closing time); invite staff by link or QR code. The invite link is `/join/<token>`, where the token is the organization id signed with `COOKIE_SECRET`. Opening it and tapping Join signs that device in as the kitchen.
+- Shelter, pantry, or fridge: welcome; organization details (name, type, address, food it accepts, fridge space, hours).
+
+There is no geocoding service, so new places get a fixed spot near the demo neighborhood on the map.
+
 ## Remote Cloudflare resources
 
 Wrangler on this machine is not logged in, so the D1 database and the R2 photo bucket exist only locally. `database_id` in `wrangler.jsonc` is a placeholder.
