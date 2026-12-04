@@ -143,8 +143,12 @@ function toBase64(bytes: ArrayBuffer): string {
 	return btoa(binary);
 }
 
-/** Any MOCK_AI value other than "false" keeps Workers AI untouched. */
+/**
+ * Any MOCK_AI value other than "false" keeps Workers AI untouched. Local dev started without
+ * REAL_AI=1 is always mock, whatever MOCK_AI says.
+ */
 export function isMockAi(env: Env): boolean {
+	if (!__ALLOW_REAL_AI__) return true;
 	return String(env.MOCK_AI ?? "true") !== "false";
 }
 

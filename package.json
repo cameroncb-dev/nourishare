@@ -32,8 +32,8 @@
   "scripts": {
     "build": "tsc -b && vite build",
     "cf-typegen": "wrangler types",
-    "check": "tsc && vite build && wrangler deploy --dry-run",
-    "deploy": "wrangler deploy",
+    "check": "npm run build && wrangler deploy --dry-run",
+    "deploy": "npm run build && wrangler deploy",
     "dev": "vite",
     "lint": "eslint .",
     "preview": "npm run build && vite preview",
@@ -41,7 +41,11 @@
     "db:seed": "wrangler d1 execute nourishare --local --file=./src/worker/seed.sql",
     "db:tonight": "wrangler d1 execute nourishare --local --file=./src/worker/tonight.sql",
     "db:reset": "wrangler d1 execute nourishare --local --file=./src/worker/reset.sql && wrangler d1 execute nourishare --local --file=./src/worker/seed.sql && npm run db:tonight",
-    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:tonight"
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:tonight",
+    "remote:migrate": "wrangler d1 migrations apply nourishare --remote -y",
+    "remote:reset": "wrangler d1 execute nourishare --remote --yes --file=./src/worker/reset.sql && wrangler d1 execute nourishare --remote --yes --file=./src/worker/seed.sql && npm run remote:tonight",
+    "remote:tonight": "wrangler d1 execute nourishare --remote --yes --file=./src/worker/tonight.sql",
+    "remote:setup": "npm run remote:migrate && npm run remote:reset"
   },
   "type": "module"
 }

@@ -5,7 +5,7 @@ interface __BaseEnv_Env {
 	PHOTOS: R2Bucket;
 	DB: D1Database;
 	AI: Ai;
-	MOCK_AI: "true";
+	MOCK_AI: "false";
 	COOKIE_SECRET: string;
 	RESET_SECRET: string;
 	LIVE_ROOM: DurableObjectNamespace<import("./src/worker/index").LiveRoom>;

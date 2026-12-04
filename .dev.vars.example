@@ -1,6 +1,12 @@
 # Local secrets for `npm run dev`. Copy this file to .dev.vars.
-# Wrangler loads .dev.vars and does not commit it.
+# Wrangler loads .dev.vars and git ignores it.
 # Use long random strings. Do not reuse these placeholders.
 
 COOKIE_SECRET=replace-with-a-long-random-string
 RESET_SECRET=replace-with-a-different-long-random-string
+
+# Local dev uses saved sample AI answers. The deployed Worker uses MOCK_AI=false from wrangler.jsonc.
+# true: samples. fail: an unusable answer. slow: longer than the 8 second timeout.
+# To try the real models locally, set MOCK_AI=false here AND start dev with REAL_AI=1
+# (PowerShell: $env:REAL_AI="1"; npm run dev). Without REAL_AI=1, dev never calls Workers AI.
+MOCK_AI=true

@@ -23,9 +23,10 @@
 			"/api/*"
 		]
 	},
-	// Sample AI responses until a later step calls a Cloudflare-hosted model.
+	// The deployed Worker calls Workers AI. Local dev uses saved samples: .dev.vars sets
+	// MOCK_AI=true, and vite.config.ts blocks real calls in dev unless REAL_AI=1.
 	"vars": {
-		"MOCK_AI": "true"
+		"MOCK_AI": "false"
 	},
 	"d1_databases": [
 		{
@@ -41,7 +42,7 @@
 			"bucket_name": "nourishare-photos"
 		}
 	],
-	// Workers AI. Only called when MOCK_AI is not "true".
+	// Workers AI. Only called when MOCK_AI is "false".
 	"ai": {
 		"binding": "AI",
 		"remote": true
