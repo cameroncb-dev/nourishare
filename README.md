@@ -2,6 +2,8 @@
 
 **Live demo: [https://nourishare.cameroncode.workers.dev/](https://nourishare.cameroncode.workers.dev/)**
 
+![Nourishare side by side: on the left, Marlow's Kitchen's "What's left tonight?" chat with points and tonight's posts; on the right, Hope House's "Food nearby tonight" feed with filters, a claimable listing, and the neighborhood map with food pins](docs/screenshot.png)
+
 Restaurants post leftover food with one photo. AI turns it into a safe, labeled listing, a nearby shelter claims it live, and the kitchen earns points for doing it well.
 
 Nourishare helps two groups:
