@@ -1,4 +1,5 @@
 import mockSamples from "./ai-samples.json";
+import spanishSample from "./ai-sample-es.json";
 
 /**
  * Cloudflare-hosted, accepts images, supports json_schema output, and is a
@@ -131,6 +132,76 @@ function toBase64(bytes: ArrayBuffer): string {
 	return btoa(binary);
 }
 
+/** Any MOCK_AI value other than "false" keeps Workers AI untouched. */
+export function isMockAi(env: Env): boolean {
+	return String(env.MOCK_AI ?? "true") !== "false";
+}
+
+/** Every model call goes through here, so mock mode can never make a real call. */
+function realAi(env: Env): Ai {
+	if (isMockAi(env)) throw new Error("MOCK_AI is on; Workers AI is not called");
+	return env.AI;
+}
+
+/**
+ * Cloudflare-hosted translation model. It is the catalog's dedicated translation model
+ * that covers English to Spanish, and short label lines need no chat prompt.
+ */
+export const TRANSLATION_MODEL = "@cf/meta/m2m100-1.2b";
+
+type SpanishSample = { phrases: Record<string, string>; allergens: Record<string, string> };
+
+function mockSpanish(text: string): string {
+	const sample = spanishSample as SpanishSample;
+	const exact = sample.phrases[text];
+	if (exact) return exact;
+	const contains = /^Contains (.+)\.$/.exec(text);
+	if (contains) {
+		const names = contains[1].split(", ").map((name) => sample.allergens[name] ?? name);
+		return `Contiene ${names.join(", ")}.`;
+	}
+	return text;
+}
+
+/**
+ * Translates each string from English. Returns null when anything fails or the whole
+ * job takes longer than the timeout, so the caller can fall back to English.
+ * MOCK_AI uses a saved Spanish sample.
+ */
+export async function translateStrings(
+	env: Env,
+	strings: Record<string, string>,
+	targetLang: "es",
+): Promise<Record<string, string> | null> {
+	const entries = Object.entries(strings);
+	if (isMockAi(env)) {
+		if (String(env.MOCK_AI) === "fail") return null;
+		return Object.fromEntries(entries.map(([key, text]) => [key, mockSpanish(text)]));
+	}
+	try {
+		const translated = await withTimeout(
+			(signal) =>
+				Promise.all(
+					entries.map(async ([key, text]) => {
+						const output = await realAi(env).run(
+							TRANSLATION_MODEL,
+							{ text, source_lang: "en", target_lang: targetLang },
+							{ signal },
+						);
+						const value = "translated_text" in output ? output.translated_text?.trim() : undefined;
+						if (!value) throw new Error(`No translation for ${key}`);
+						return [key, value] as const;
+					}),
+				),
+			AI_TIMEOUT_MS,
+		);
+		return Object.fromEntries(translated);
+	} catch (error) {
+		console.error("Label translation failed", error);
+		return null;
+	}
+}
+
 export type DraftInput = {
 	hash: string;
 	description: string;
@@ -144,7 +215,7 @@ export type DraftInput = {
  */
 export async function draftFromPhoto(env: Env, input: DraftInput): Promise<VisionDraft | null> {
 	const mode = String(env.MOCK_AI ?? "true");
-	if (mode === "true" || mode === "fail" || mode === "slow") {
+	if (isMockAi(env)) {
 		const delay = mode === "slow" ? AI_TIMEOUT_MS + 2000 : 700;
 		try {
 			return await withTimeout(async () => {
@@ -167,7 +238,7 @@ export async function draftFromPhoto(env: Env, input: DraftInput): Promise<Visio
 	try {
 		const output = await withTimeout(
 			(signal) =>
-				env.AI.run(
+				realAi(env).run(
 					VISION_MODEL,
 					{
 						messages: [
@@ -194,6 +265,5 @@ export async function draftFromPhoto(env: Env, input: DraftInput): Promise<Visio
 }
 
 export function activeModel(env: Env): string {
-	const mode = String(env.MOCK_AI ?? "true");
-	return mode === "true" || mode === "fail" || mode === "slow" ? MOCK_MODEL : VISION_MODEL;
+	return isMockAi(env) ? MOCK_MODEL : VISION_MODEL;
 }

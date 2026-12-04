@@ -43,7 +43,8 @@
 	],
 	// Workers AI. Only called when MOCK_AI is not "true".
 	"ai": {
-		"binding": "AI"
+		"binding": "AI",
+		"remote": true
 	},
 	// One live room for tonight's feed. Hibernating WebSockets, SQLite-backed storage.
 	"durable_objects": {

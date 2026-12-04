@@ -43,7 +43,15 @@ Drafts are cached in D1 (`ai_drafts`, by photo hash and model), so the same phot
 - `true`: saved sample answers from `src/worker/ai-samples.json`, picked by keywords in the note. This is the default.
 - `fail`: an unusable answer, to see the fallback form.
 - `slow`: takes longer than 8 seconds, to see the timeout fallback.
-- `false`: calls Workers AI. Local dev keeps Cloudflare bindings local unless you start it with `REAL_AI=1` (PowerShell: `$env:REAL_AI="1"; npm run dev`), which needs `wrangler login` and may incur charges.
+- `false`: calls Workers AI. Every model call goes through one guard in `src/worker/ai.ts` that refuses unless `MOCK_AI` is `false`, so the other modes make no AI calls at all. Local dev keeps Cloudflare bindings local unless you start it with `REAL_AI=1` (PowerShell: `$env:REAL_AI="1"; npm run dev`), which needs `wrangler login` and may incur charges.
+
+## Labels and pickup
+
+Every listing has a public, phone-sized label at `/label/<id>`: the dish on a tape strip, the kitchen, when it was made, the allergens the kitchen confirmed, and storage (keep cold, eat by, reheat until steaming hot). An English/Español toggle switches the label text. Spanish comes from `@cf/meta/m2m100-1.2b`, Cloudflare's hosted translation model, and is cached in `label_translations`. If translation fails, the label stays in English. With `MOCK_AI` on, a saved Spanish sample (`src/worker/ai-sample-es.json`) is used.
+
+`/label/<id>/print` is a 4 by 3 inch sticker with the same tape look and a QR code, made by the bundled `qrcode` package, that opens the label page.
+
+The shelter that claimed a listing, or the kitchen, can tap Confirm pickup on the label when signed in. That marks it picked up, awards +5 on-time points when it's on or before the pick-up-by time, and updates the kitchen chat live. The kitchen chat and Tonight's posts link to each label and sticker; the shelter's claimed card has View label.
 
 ## Remote Cloudflare resources
 

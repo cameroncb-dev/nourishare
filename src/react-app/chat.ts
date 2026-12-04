@@ -4,6 +4,7 @@ export type ChatMessage = {
 	text: string;
 	photo?: string;
 	tone?: "claim" | "points";
+	links?: { href: string; label: string }[];
 };
 
 let messageCount = 0;

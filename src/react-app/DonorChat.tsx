@@ -3,6 +3,7 @@ import { Camera, Check, ImagePlus, Send, Sparkles, X } from "lucide-react";
 import {
 	TOP_ALLERGENS,
 	getDraft,
+	labelPath,
 	postListing,
 	uploadPhoto,
 	type Listing,
@@ -341,6 +342,12 @@ export function DonorChat({
 				chatMessage(
 					"nourishare",
 					`Posted. Shelters nearby can see ${result.listing.dish} now, until ${formatTime(result.listing.pick_up_by)}.`,
+					{
+						links: [
+							{ href: labelPath(result.listing.id), label: "Open label" },
+							{ href: `${labelPath(result.listing.id)}/print`, label: "Print sticker" },
+						],
+					},
 				),
 			);
 			onMessage(
@@ -394,7 +401,20 @@ export function DonorChat({
 						{message.photo ? <img className="bubble-photo" src={message.photo} alt="Photo you sent" /> : null}
 						{message.tone === "claim" ? <Check size={20} strokeWidth={2.25} aria-hidden="true" /> : null}
 						{message.tone === "points" ? <Sparkles size={18} strokeWidth={1.9} aria-hidden="true" /> : null}
-						{message.text ? <span>{message.text}</span> : null}
+						{message.text || message.links ? (
+							<span className="bubble-text">
+								{message.text}
+								{message.links ? (
+									<span className="bubble-links">
+										{message.links.map((link) => (
+											<a key={link.href} href={link.href} target="_blank" rel="noopener">
+												{link.label}
+											</a>
+										))}
+									</span>
+								) : null}
+							</span>
+						) : null}
 					</li>
 				))}
 				{phase === "reading" ? (

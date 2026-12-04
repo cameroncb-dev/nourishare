@@ -7,6 +7,7 @@
     "@fontsource/figtree": "^5.3.0",
     "hono": "4.11.1",
     "lucide-react": "^1.87.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.1",
     "react-dom": "19.2.1"
   },
@@ -14,6 +15,7 @@
     "@cloudflare/vite-plugin": "1.52.1",
     "@eslint/js": "9.39.1",
     "@types/node": "^24.10.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
@@ -37,9 +39,9 @@
     "preview": "npm run build && vite preview",
     "db:migrate": "wrangler d1 migrations apply nourishare --local",
     "db:seed": "wrangler d1 execute nourishare --local --file=./src/worker/seed.sql",
-		"db:tonight": "wrangler d1 execute nourishare --local --file=./src/worker/tonight.sql",
-		"db:reset": "wrangler d1 execute nourishare --local --file=./src/worker/reset.sql && wrangler d1 execute nourishare --local --file=./src/worker/seed.sql && npm run db:tonight",
-		"db:setup": "npm run db:migrate && npm run db:seed && npm run db:tonight"
+    "db:tonight": "wrangler d1 execute nourishare --local --file=./src/worker/tonight.sql",
+    "db:reset": "wrangler d1 execute nourishare --local --file=./src/worker/reset.sql && wrangler d1 execute nourishare --local --file=./src/worker/seed.sql && npm run db:tonight",
+    "db:setup": "npm run db:migrate && npm run db:seed && npm run db:tonight"
   },
   "type": "module"
 }

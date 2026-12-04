@@ -92,9 +92,10 @@ export type Listing = {
 };
 
 export type LiveEvent = {
-	type: "posted" | "claimed" | "released";
+	type: "posted" | "claimed" | "released" | "picked_up";
 	listing: Listing;
 	donorPoints: number;
+	pointsAwarded?: number;
 };
 
 export class ClaimConflict extends Error {
@@ -177,6 +178,46 @@ export type NewListing = {
 	pickupSpot: string;
 	photoKey: string | null;
 };
+
+export type LabelLang = "en" | "es";
+
+export type LabelData = {
+	label: {
+		id: string;
+		status: Listing["status"];
+		hot: boolean;
+		made_at: string;
+		pick_up_by: string;
+		eat_by: string;
+		pickup_at: string | null;
+		donor: { name: string; address: string; pickup_spot: string | null };
+		claimer: { name: string } | null;
+	};
+	lang: LabelLang;
+	fallback: boolean;
+	content: Record<string, string>;
+	canConfirm: boolean;
+};
+
+export function labelPath(id: string): string {
+	return `/label/${encodeURIComponent(id)}`;
+}
+
+export async function getLabel(id: string, lang: LabelLang, signal?: AbortSignal): Promise<LabelData> {
+	const response = await fetch(`/api/labels/${encodeURIComponent(id)}?lang=${lang}`, {
+		signal,
+		credentials: "include",
+	});
+	return readJson<LabelData>(response);
+}
+
+export async function confirmPickup(id: string): Promise<{ listing: Listing; pointsAwarded: number }> {
+	const response = await fetch(`/api/donations/${encodeURIComponent(id)}/pickup`, {
+		method: "POST",
+		credentials: "include",
+	});
+	return readJson<{ listing: Listing; pointsAwarded: number }>(response);
+}
 
 export async function uploadPhoto(photo: Blob, name: string): Promise<string> {
 	const form = new FormData();

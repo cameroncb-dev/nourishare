@@ -9,6 +9,7 @@ import {
 } from "./cookies";
 import {
 	claimDonation,
+	confirmPickup,
 	createListing,
 	donorPoints,
 	findListing,
@@ -17,11 +18,14 @@ import {
 	listFeed,
 	listOrganizations,
 	readCachedDraft,
+	readLabelTranslation,
 	releaseDonation,
 	resetDemoData,
 	saveCachedDraft,
+	saveLabelTranslation,
 } from "./db";
-import { activeModel, draftFromPhoto, TOP_ALLERGENS, validateDraft } from "./ai";
+import { activeModel, draftFromPhoto, TOP_ALLERGENS, translateStrings, validateDraft } from "./ai";
+import { eatBy, englishLabel, parseLabelContent, type LabelLang } from "./label";
 import resetSql from "./reset.sql?raw";
 import seedSql from "./seed.sql?raw";
 import tonightSql from "./tonight.sql?raw";
@@ -46,12 +50,12 @@ async function currentOrganization(c: Context<AppEnv>): Promise<Organization | n
 	return organizationId ? findOrganization(c.env.DB, organizationId) : null;
 }
 
-async function broadcast(env: AppBindings, type: LiveEvent["type"], donationId: string) {
+async function broadcast(env: AppBindings, type: LiveEvent["type"], donationId: string, pointsAwarded?: number) {
 	try {
 		const listing = await findListing(env.DB, donationId);
 		if (!listing) return;
 		const points = await donorPoints(env.DB, listing.donor.id);
-		await env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).broadcast({ type, listing, donorPoints: points });
+		await env.LIVE_ROOM.getByName(LIVE_ROOM_NAME).broadcast({ type, listing, donorPoints: points, pointsAwarded });
 	} catch (error) {
 		// The change is saved either way; screens catch up when they reconnect.
 		console.error("Live room broadcast failed", error);
@@ -262,6 +266,74 @@ app.post("/api/donor/listings", async (c) => {
 	await broadcast(c.env, "posted", id);
 	const [listing, points] = await Promise.all([findListing(c.env.DB, id), donorPoints(c.env.DB, organization.id)]);
 	return c.json({ listing, pointsAwarded, points });
+});
+
+app.get("/api/labels/:id", async (c) => {
+	const listing = await findListing(c.env.DB, c.req.param("id"));
+	if (!listing) return c.json({ error: "We couldn't find this label." }, 404);
+	const english = englishLabel(listing);
+	const wantsSpanish = c.req.query("lang") === "es";
+	let lang: LabelLang = "en";
+	let content = english;
+	if (wantsSpanish) {
+		const cachedText = await readLabelTranslation(c.env.DB, listing.id, "es");
+		const cached = cachedText ? parseLabelContent(cachedText) : null;
+		const sameKeys = (value: Record<string, string>) =>
+			Object.keys(english).every((key) => typeof value[key] === "string" && value[key].length > 0);
+		let spanish = cached && sameKeys(cached) ? cached : null;
+		if (!spanish) {
+			spanish = await translateStrings(c.env, english, "es");
+			if (spanish && sameKeys(spanish)) await saveLabelTranslation(c.env.DB, listing.id, "es", spanish);
+			else spanish = null;
+		}
+		if (spanish) {
+			lang = "es";
+			content = spanish;
+		}
+	}
+
+	const viewer = await currentOrganization(c).catch(() => null);
+	const canConfirm =
+		listing.status === "claimed" &&
+		viewer !== null &&
+		(viewer.id === listing.claimer?.id || viewer.id === listing.donor.id);
+
+	return c.json({
+		label: {
+			id: listing.id,
+			status: listing.status,
+			hot: listing.hot,
+			made_at: listing.created_at,
+			pick_up_by: listing.pick_up_by,
+			eat_by: eatBy(listing),
+			pickup_at: listing.pickup_at,
+			donor: { name: listing.donor.name, address: listing.donor.address, pickup_spot: listing.donor.pickup_spot },
+			claimer: listing.claimer ? { name: listing.claimer.name } : null,
+		},
+		lang,
+		fallback: wantsSpanish && lang === "en",
+		content,
+		canConfirm,
+	});
+});
+
+app.post("/api/donations/:id/pickup", async (c) => {
+	const organization = await currentOrganization(c);
+	if (!organization) return c.json({ error: "Sign in as the shelter or kitchen to confirm pickup." }, 401);
+	const listing = await findListing(c.env.DB, c.req.param("id"));
+	if (!listing) return c.json({ error: "We couldn't find this listing." }, 404);
+	if (organization.id !== listing.claimer?.id && organization.id !== listing.donor.id) {
+		return c.json({ error: "Only the shelter that claimed this or the kitchen can confirm pickup." }, 403);
+	}
+	const result = await confirmPickup(c.env.DB, listing);
+	if (!result) {
+		return c.json(
+			{ error: listing.status === "picked_up" ? "This one is already picked up." : "This one isn't claimed yet." },
+			409,
+		);
+	}
+	await broadcast(c.env, "picked_up", listing.id, result.pointsAwarded);
+	return c.json({ listing: await findListing(c.env.DB, listing.id), pointsAwarded: result.pointsAwarded });
 });
 
 app.get("/api/organizations", async (c) => {

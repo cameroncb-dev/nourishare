@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Clock, Flame, MapPin, Snowflake, Users } from "lucide-react";
+import { Check, Clock, Flame, MapPin, Snowflake, Tag, Users } from "lucide-react";
 import {
 	ClaimConflict,
 	claimListing,
 	getFeed,
+	labelPath,
 	releaseListing,
 	type LiveEvent,
 	type Listing,
@@ -88,7 +89,8 @@ function ListingCard({
 	const [pickupAt, setPickupAt] = useState(slots[0]);
 	const chosen = slots.includes(pickupAt) ? pickupAt : slots[0];
 	const soon = isSoon(listing, now);
-	const claimed = listing.status === "claimed";
+	const claimed = listing.status !== "open";
+	const pickedUp = listing.status === "picked_up";
 	const headingId = `listing-${listing.id}-dish`;
 
 	return (
@@ -133,19 +135,21 @@ function ListingCard({
 				<div className="listing-claimed">
 					<p className="claimed-text">
 						<Check size={20} strokeWidth={2.25} aria-hidden="true" />
-						Claimed, pickup at {formatTime(listing.pickup_at ?? listing.pick_up_by)}
+						{pickedUp
+							? "Picked up"
+							: `Claimed, pickup at ${formatTime(listing.pickup_at ?? listing.pick_up_by)}`}
 					</p>
-					<button
-						type="button"
-						className="button-secondary"
-						disabled={busy}
-						onClick={(event) => {
-							event.stopPropagation();
-							onRelease();
-						}}
-					>
-						Release
-					</button>
+					<div className="actions" onClick={(event) => event.stopPropagation()}>
+						<a className="button-secondary link-button" href={labelPath(listing.id)} target="_blank" rel="noopener">
+							<Tag size={18} strokeWidth={1.9} aria-hidden="true" />
+							View label
+						</a>
+						{pickedUp ? null : (
+							<button type="button" className="button-secondary" disabled={busy} onClick={onRelease}>
+								Release
+							</button>
+						)}
+					</div>
 				</div>
 			) : (
 				<>
@@ -231,6 +235,8 @@ export function Feed({ organization, organizations }: { organization: Organizati
 					setListings((current) => current.filter((item) => item.id !== listing.id));
 					setSelectedId((current) => (current === listing.id ? null : current));
 				}
+			} else if (event.type === "picked_up" && listing.claimer?.id === organization.id) {
+				setListings((current) => upsert(current, listing));
 			} else if (event.type === "released" && listing.status === "open") {
 				setListings((current) => upsert(current, listing));
 			}

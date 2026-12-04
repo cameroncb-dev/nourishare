@@ -263,3 +263,43 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, NULL, ?)`,
 	await db.batch(statements);
 	return { id, pointsAwarded: complete ? 10 : 0 };
 }
+
+export async function readLabelTranslation(db: D1Database, donationId: string, lang: string): Promise<string | null> {
+	const row = await db
+		.prepare(`SELECT content FROM label_translations WHERE donation_id = ? AND lang = ?`)
+		.bind(donationId, lang)
+		.first<{ content: string }>();
+	return row?.content ?? null;
+}
+
+export async function saveLabelTranslation(db: D1Database, donationId: string, lang: string, content: unknown) {
+	await db
+		.prepare(`INSERT OR IGNORE INTO label_translations (donation_id, lang, content, created_at) VALUES (?, ?, ?, ?)`)
+		.bind(donationId, lang, JSON.stringify(content), new Date().toISOString())
+		.run();
+}
+
+/**
+ * Marks a claimed listing picked up, once. Awards +5 when the handoff is on or before pick-up-by.
+ * Returns null when the listing wasn't in the claimed state.
+ */
+export async function confirmPickup(
+	db: D1Database,
+	listing: Listing,
+	now = Date.now(),
+): Promise<{ pointsAwarded: number } | null> {
+	const pickedUpAt = new Date(now).toISOString();
+	const result = await db
+		.prepare(`UPDATE donations SET status = 'picked_up', pickup_at = ? WHERE id = ? AND status = 'claimed'`)
+		.bind(pickedUpAt, listing.id)
+		.run();
+	if (result.meta.changes !== 1) return null;
+	if (now > Date.parse(listing.pick_up_by)) return { pointsAwarded: 0 };
+	await db
+		.prepare(
+			`INSERT OR IGNORE INTO points_events (id, donor_id, reason, points, created_at) VALUES (?, ?, 'on_time_handoff', 5, ?)`,
+		)
+		.bind(`pts-ontime-${listing.id}`, listing.donor.id, pickedUpAt)
+		.run();
+	return { pointsAwarded: 5 };
+}

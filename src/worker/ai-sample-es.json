@@ -1,0 +1,35 @@
+{
+	"phrases": {
+		"From": "De",
+		"Made": "Preparado",
+		"Allergens": "Alérgenos",
+		"Storage": "Conservación",
+		"Keep cold, below 40°F (4°C).": "Mantener en frío, por debajo de 40°F (4°C).",
+		"Eat by": "Consumir antes de",
+		"Reheat until steaming hot.": "Recalentar hasta que esté bien caliente y humeante.",
+		"Ready to eat. No reheating needed.": "Listo para comer. No hace falta recalentar.",
+		"No top allergens.": "Sin alérgenos principales.",
+		"The kitchen hasn't confirmed allergens. Ask before serving.": "La cocina no ha confirmado los alérgenos. Pregunte antes de servir.",
+		"Tomato basil soup": "Sopa de tomate y albahaca",
+		"Roasted chicken with rice and greens": "Pollo asado con arroz y verduras",
+		"Roasted chicken and root vegetables": "Pollo asado con tubérculos",
+		"Baked ziti": "Ziti al horno",
+		"Vegetable lasagna": "Lasaña de verduras",
+		"Day-old bread and pastries": "Pan y bollería del día anterior",
+		"Mixed salad and fresh fruit": "Ensalada mixta y fruta fresca",
+		"Chicken biryani and dal": "Biryani de pollo y dal",
+		"Sourdough and seeded rye": "Pan de masa madre y pan de centeno con semillas",
+		"Bagged salad and ripe bananas": "Ensalada en bolsa y plátanos maduros"
+	},
+	"allergens": {
+		"milk": "leche",
+		"eggs": "huevo",
+		"fish": "pescado",
+		"shellfish": "mariscos",
+		"tree nuts": "frutos secos",
+		"peanuts": "cacahuates",
+		"wheat": "trigo",
+		"soybeans": "soya",
+		"sesame": "sésamo"
+	}
+}

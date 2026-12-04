@@ -41,7 +41,8 @@ export type Listing = {
 };
 
 export type LiveEvent = {
-	type: "posted" | "claimed" | "released";
+	type: "posted" | "claimed" | "released" | "picked_up";
 	listing: Listing;
 	donorPoints: number;
+	pointsAwarded?: number;
 };

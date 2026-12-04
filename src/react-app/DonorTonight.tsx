@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Clock, Star } from "lucide-react";
-import { getDonorTonight, type LiveEvent, type Listing, type Organization } from "./api";
+import { getDonorTonight, labelPath, type LiveEvent, type Listing, type Organization } from "./api";
 import { chatMessage, type ChatMessage } from "./chat";
 import { DonorChat } from "./DonorChat";
 import { LiveBadge } from "./Feed";
@@ -52,6 +52,17 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 					chatMessage(
 						"nourishare",
 						`${listing.claimer.name} claimed ${listing.dish}. Pickup at ${formatTime(listing.pickup_at ?? listing.pick_up_by)}. You have ${event.donorPoints} points.`,
+						{ tone: "claim" },
+					),
+				);
+			} else if (event.type === "picked_up") {
+				const by = listing.claimer?.name ?? "The shelter";
+				addMessage(
+					chatMessage(
+						"nourishare",
+						event.pointsAwarded
+							? `${by} picked up ${listing.dish}. +${event.pointsAwarded} points for an on-time handoff. You have ${event.donorPoints} points.`
+							: `${by} picked up ${listing.dish}. Thanks for sharing tonight.`,
 						{ tone: "claim" },
 					),
 				);
@@ -115,6 +126,14 @@ export function DonorTonight({ organization }: { organization: Organization }) {
 									<p className="tape listing-dish">{listing.dish}</p>
 									<p className="donor-post-meta">
 										{listing.servings} servings · {listing.hot ? "Hot" : "Cold"}
+									</p>
+									<p className="post-links">
+										<a href={labelPath(listing.id)} target="_blank" rel="noopener">
+											Label
+										</a>
+										<a href={`${labelPath(listing.id)}/print`} target="_blank" rel="noopener">
+											Print sticker
+										</a>
 									</p>
 									{listing.status === "open" ? (
 										<p className="donor-post-status">
